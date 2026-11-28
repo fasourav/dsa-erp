@@ -45,6 +45,8 @@ import {
 import { formatIsoDate } from "@/lib/format"
 import {
   capStartDateMax,
+  LENDER_EXISTS_INACTIVE_MESSAGE,
+  LENDER_EXISTS_PICK_MESSAGE,
   lenderNameKey,
   loanTypeLabel,
   loanTypes,
@@ -186,8 +188,8 @@ export function LoanFormDialog({
     }
     if (matchingExistingLender) {
       return matchingExistingLender.isActive
-        ? "That lender already exists. Choose it from the list."
-        : "That lender already exists. Choose it from the list. It is set to Inactive; reactivate it in Lenders."
+        ? LENDER_EXISTS_PICK_MESSAGE
+        : LENDER_EXISTS_INACTIVE_MESSAGE
     }
     return null
   })()
