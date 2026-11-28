@@ -191,7 +191,7 @@ export function buildReport(
         landscape: false,
         tables: [statementTable(title, report.profitAndLoss.lines)],
         notes: [
-          "Accrual basis: revenue is counted on the client invoice date and vendor costs on the vendor bill date. Gross Profit is project revenue minus project expense and tax. Net Profit subtracts admin expense (operational, marketing, salaries, and depreciation). The dashboard shows cash received and paid, so its figures can differ.",
+          "Accrual basis: revenue is counted on the client invoice date and vendor costs on the vendor bill date. Gross Profit is project revenue minus project expense and tax. Net Profit subtracts admin expense (operational, marketing, salaries, depreciation, and finance cost). The dashboard shows cash received and paid, so its figures can differ.",
         ],
       }
     case "cash-flow":
@@ -215,7 +215,7 @@ export function buildReport(
         notes: [
           report.balanceSheet.partial
             ? "Some lines are hidden because this login cannot view every source. Difference is omitted so a partial sheet does not look unbalanced."
-            : "Accrual basis: receivables come from client invoices and payables from vendor bills. Equity is opening capital, assets added, owner deposits and withdrawals, and retained earnings. Difference is assets minus liabilities minus equity and should be zero.",
+            : "Accrual basis: receivables come from client invoices, payables from vendor bills, and loans payable from unpaid loan principal. Equity is opening capital, assets added, owner deposits and withdrawals, and retained earnings. Difference is assets minus liabilities minus equity and should be zero.",
         ],
       }
     case "ar-aging":

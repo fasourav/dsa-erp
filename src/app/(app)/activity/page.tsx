@@ -28,6 +28,7 @@ const moduleLabels: Record<string, string> = {
   expense: "Expense",
   expenses: "Operational Expense",
   banking: "Bank",
+  loans: "Loans",
   vat_tax: "VAT/Tax",
   budgets: "Budgets",
   assets: "Assets",

@@ -106,6 +106,7 @@ export function BankPanel({
   const canAdd = useCan("banking", "add")
   const canEdit = useCan("banking", "edit")
   const canDelete = useCan("banking", "delete")
+  const canViewLoans = useCan("loans", "view")
 
   const visibility = useColumnVisibility(bankTransactionColumnStore)
   const { query, setQuery, setParams } = useUrlSearch(initialQuery, undefined, {
@@ -477,7 +478,24 @@ export function BankPanel({
               <MoreHorizontal aria-hidden="true" className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              {transaction.linked ? (
+              {transaction.sourceKind === "loan_received" ||
+              transaction.sourceKind === "loan_repayment" ? (
+                canViewLoans && transaction.loanId ? (
+                  <DropdownMenuItem
+                    nativeButton={false}
+                    render={
+                      <Link
+                        href={`/accounts/loans/${transaction.loanId}`}
+                        prefetch={false}
+                      />
+                    }
+                  >
+                    Open Loan
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem disabled>From A Loan</DropdownMenuItem>
+                )
+              ) : transaction.linked ? (
                 <DropdownMenuItem disabled>
                   {transaction.sourceKind === "payroll"
                     ? "From Monthly Salary"

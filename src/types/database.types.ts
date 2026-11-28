@@ -138,6 +138,7 @@ export type Database = {
           direction: Database["public"]["Enums"]["bank_flow_direction"]
           id: string
           income_id: string | null
+          loan_entry_id: string | null
           notes: string | null
           operational_expense_id: string | null
           payment_method: string | null
@@ -156,6 +157,7 @@ export type Database = {
           direction: Database["public"]["Enums"]["bank_flow_direction"]
           id?: string
           income_id?: string | null
+          loan_entry_id?: string | null
           notes?: string | null
           operational_expense_id?: string | null
           payment_method?: string | null
@@ -174,6 +176,7 @@ export type Database = {
           direction?: Database["public"]["Enums"]["bank_flow_direction"]
           id?: string
           income_id?: string | null
+          loan_entry_id?: string | null
           notes?: string | null
           operational_expense_id?: string | null
           payment_method?: string | null
@@ -206,6 +209,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "income"
             referencedColumns: ["income_id"]
+          },
+          {
+            foreignKeyName: "bank_transactions_loan_entry_id_fkey"
+            columns: ["loan_entry_id"]
+            isOneToOne: true
+            referencedRelation: "loan_entries"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "bank_transactions_operational_expense_id_fkey"
@@ -1277,6 +1287,131 @@ export type Database = {
           id?: string
           name?: string
           sort_order?: number
+        }
+        Relationships: []
+      }
+      loan_entries: {
+        Row: {
+          amount: number
+          bank_account_id: string
+          created_at: string
+          created_by: string | null
+          entry_date: string
+          id: string
+          interest_amount: number
+          kind: string
+          loan_id: string
+          notes: string | null
+          payment_method: string | null
+          principal_amount: number
+          updated_at: string
+        }
+        Insert: {
+          amount?: never
+          bank_account_id: string
+          created_at?: string
+          created_by?: string | null
+          entry_date: string
+          id?: string
+          interest_amount?: number
+          kind: string
+          loan_id: string
+          notes?: string | null
+          payment_method?: string | null
+          principal_amount?: number
+          updated_at?: string
+        }
+        Update: {
+          amount?: never
+          bank_account_id?: string
+          created_at?: string
+          created_by?: string | null
+          entry_date?: string
+          id?: string
+          interest_amount?: number
+          kind?: string
+          loan_id?: string
+          notes?: string | null
+          payment_method?: string | null
+          principal_amount?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "loan_entries_bank_account_id_fkey"
+            columns: ["bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_entries_bank_account_id_fkey"
+            columns: ["bank_account_id"]
+            isOneToOne: false
+            referencedRelation: "bank_accounts_readable"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_entries_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "loan_entries_loan_id_fkey"
+            columns: ["loan_id"]
+            isOneToOne: false
+            referencedRelation: "loan_balances"
+            referencedColumns: ["loan_id"]
+          },
+        ]
+      }
+      loans: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          interest_rate: number | null
+          lender_name: string
+          loan_type: string
+          notes: string | null
+          principal: number
+          reference: string | null
+          start_date: string
+          status: string
+          term_months: number | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          interest_rate?: number | null
+          lender_name: string
+          loan_type: string
+          notes?: string | null
+          principal: number
+          reference?: string | null
+          start_date: string
+          status?: string
+          term_months?: number | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          interest_rate?: number | null
+          lender_name?: string
+          loan_type?: string
+          notes?: string | null
+          principal?: number
+          reference?: string | null
+          start_date?: string
+          status?: string
+          term_months?: number | null
+          updated_at?: string
         }
         Relationships: []
       }
@@ -2754,6 +2889,7 @@ export type Database = {
           direction: Database["public"]["Enums"]["bank_flow_direction"] | null
           id: string | null
           income_id: string | null
+          loan_entry_id: string | null
           notes: string | null
           operational_expense_id: string | null
           payment_method: string | null
@@ -2764,6 +2900,17 @@ export type Database = {
           transfer_id: string | null
           vat_tax_payment_id: string | null
           vendor_payment_id: string | null
+        }
+        Relationships: []
+      }
+      loan_balances: {
+        Row: {
+          disbursed: number | null
+          interest_paid: number | null
+          last_repayment_on: string | null
+          loan_id: string | null
+          outstanding: number | null
+          principal_repaid: number | null
         }
         Relationships: []
       }
@@ -3050,6 +3197,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "income"
             referencedColumns: ["income_id"]
+          },
+          {
+            foreignKeyName: "bank_transactions_loan_entry_id_fkey"
+            columns: ["loan_entry_id"]
+            isOneToOne: true
+            referencedRelation: "loan_entries"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "bank_transactions_operational_expense_id_fkey"
@@ -3800,6 +3954,8 @@ export type Database = {
         | "transfer"
         | "deposit"
         | "withdrawal"
+        | "loan_received"
+        | "loan_repayment"
       party_kind: "person" | "company"
       payment_status: "unpaid" | "partial" | "paid" | "void"
       project_stage_status: "Not Started" | "In Progress" | "Done"
@@ -3943,6 +4099,8 @@ export const Constants = {
         "transfer",
         "deposit",
         "withdrawal",
+        "loan_received",
+        "loan_repayment",
       ],
       party_kind: ["person", "company"],
       payment_status: ["unpaid", "partial", "paid", "void"],

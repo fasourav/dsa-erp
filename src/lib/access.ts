@@ -18,6 +18,7 @@ export const moduleKeys = [
   "expense",
   "expenses",
   "banking",
+  "loans",
   "vat_tax",
   "budgets",
   "project_budgets",
@@ -75,6 +76,7 @@ export const navItems: NavItem[] = [
   { href: "/backlog", label: "Backlog", module: "backlog" },
   { href: "/accounts/vat-tax", label: "VAT/Tax", module: "vat_tax" },
   { href: "/accounts/bank", label: "Bank", module: "banking" },
+  { href: "/accounts/loans", label: "Loans", module: "loans" },
   { href: "/accounts/budgets", label: "Budgets", module: "budgets" },
   { href: "/assets", label: "Assets", module: "assets" },
   { href: "/hr/employees", label: "Employees", module: "employees" },
@@ -91,6 +93,12 @@ export function allows(
 ): boolean {
   if (access.status === "deactivated") return false
   if (access.isOwner) return true
+  if (
+    module === "loans" &&
+    (!access.showFinancials || !allows(access, "banking", "view"))
+  ) {
+    return false
+  }
   if (access.ownersOnly.includes(module)) return false
 
   const grant = access.grants[module]

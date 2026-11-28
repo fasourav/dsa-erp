@@ -157,7 +157,7 @@ export function AccessDrawer({
           </div>
 
           <p className="rounded-card bg-muted px-4 py-3 text-sm text-muted-foreground">
-            Settings And Users & Permissions Are Visible To Owners Only.
+            Settings And Users & Permissions Are Visible To Owners Only. Loans Also Needs Banking View And Show Financial Figures.
           </p>
 
           {error ? (

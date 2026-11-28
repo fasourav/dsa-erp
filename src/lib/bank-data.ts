@@ -31,7 +31,7 @@ import { createClient } from "@/lib/supabase/server"
 import { mergeCategorySuggestions } from "@/lib/vendor-summary"
 
 const TRANSACTION_SELECT =
-  "id, bank_account_id, transaction_date, created_at, direction, amount, source_kind, payment_method, project_id, notes, income_id, vendor_payment_id, operational_expense_id, vat_tax_payment_id, payroll_line_id, transfer_id"
+  "id, bank_account_id, transaction_date, created_at, direction, amount, source_kind, payment_method, project_id, notes, income_id, vendor_payment_id, operational_expense_id, vat_tax_payment_id, payroll_line_id, transfer_id, loan_entry_id"
 
 // Searchable bank transaction columns: notes (ILIKE), payment_method (ILIKE),
 // account name / bank name / account number / holder (via bank_account_id),
@@ -84,7 +84,11 @@ function buildBankOrFilter(
         kind.includes(lower) ||
         bankSourceLabel(kind).toLowerCase().includes(lower) ||
         (kind === "vendor_expense" &&
-          "operational expense (po)".includes(lower)),
+          "operational expense (po)".includes(lower)) ||
+        (kind === "loan_received" &&
+          ("loans received".includes(lower) || "disbursement".includes(lower))) ||
+        (kind === "loan_repayment" &&
+          ("loan repayments".includes(lower) || "repayment".includes(lower))),
     )
     if (matchingSources.length > 0) {
       clauses.push(`source_kind.in.(${matchingSources.join(",")})`)
@@ -121,6 +125,41 @@ type RawBankTransactionRow = {
   vat_tax_payment_id: string | null
   payroll_line_id: string | null
   transfer_id: string | null
+  loan_entry_id: string | null
+}
+
+async function resolveLoanIdsByEntryId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rows: readonly RawBankTransactionRow[],
+): Promise<Map<string, string>> {
+  const entryIds = [
+    ...new Set(
+      rows
+        .map((row) => row.loan_entry_id ?? "")
+        .filter((value) => isUuid(value)),
+    ),
+  ]
+  const map = new Map<string, string>()
+  if (entryIds.length === 0) return map
+
+  try {
+    for (let start = 0; start < entryIds.length; start += 200) {
+      const chunk = entryIds.slice(start, start + 200)
+      const { data, error } = await supabase
+        .from("loan_entries")
+        .select("id, loan_id")
+        .in("id", chunk)
+      if (error || !data) return map
+      for (const item of data) {
+        if (item.id && item.loan_id) {
+          map.set(item.id, item.loan_id)
+        }
+      }
+    }
+  } catch {
+    return map
+  }
+  return map
 }
 
 function mapTransactionRow(
@@ -128,6 +167,7 @@ function mapTransactionRow(
   accountsById: ReadonlyMap<string, BankAccountRow>,
   projectsById: ReadonlyMap<string, string>,
   balanceById: ReadonlyMap<string, number>,
+  loanIdsByEntryId: ReadonlyMap<string, string>,
 ): BankTransactionRow[] {
   if (!row.id || !row.direction || !row.source_kind) return []
   if (!isBankDirection(row.direction) || !isBankSourceKind(row.source_kind)) {
@@ -136,6 +176,7 @@ function mapTransactionRow(
   const account = row.bank_account_id
     ? accountsById.get(row.bank_account_id)
     : undefined
+  const loanEntryId = row.loan_entry_id ?? ""
   return [
     {
       id: row.id,
@@ -156,9 +197,12 @@ function mapTransactionRow(
           row.vendor_payment_id ||
           row.operational_expense_id ||
           row.vat_tax_payment_id ||
-          row.payroll_line_id,
+          row.payroll_line_id ||
+          row.loan_entry_id,
       ),
       transferId: row.transfer_id ?? "",
+      loanEntryId,
+      loanId: loanEntryId ? loanIdsByEntryId.get(loanEntryId) ?? "" : "",
     },
   ]
 }
@@ -438,8 +482,9 @@ export async function getBankPage(
       options.pageSize ?? LIST_PAGE_SIZE,
     )
 
+    const txLoanIds = await resolveLoanIdsByEntryId(supabase, txSlice.rows)
     const transactions = txSlice.rows.flatMap((row) =>
-      mapTransactionRow(row, accountsById, projectsById, balanceById),
+      mapTransactionRow(row, accountsById, projectsById, balanceById, txLoanIds),
     )
 
     let reportTransactions: BankTransactionRow[] = []
@@ -455,10 +500,11 @@ export async function getBankPage(
             .range(from, to),
         "Bank statement report is larger than expected.",
       )
+      const reportLoanIds = await resolveLoanIdsByEntryId(supabase, reportRows)
       reportTransactions = withRunningBalances(
         reportRows
           .flatMap((row) =>
-            mapTransactionRow(row, accountsById, projectsById, balanceById),
+            mapTransactionRow(row, accountsById, projectsById, balanceById, reportLoanIds),
           )
           .map(({ balance: _unused, ...rest }) => {
             void _unused
@@ -628,9 +674,10 @@ export async function getAllBankTransactionsForExport(
       "Bank transaction export is larger than expected.",
     )
 
+    const exportLoanIds = await resolveLoanIdsByEntryId(supabase, txRows)
     return {
       transactions: txRows.flatMap((row) =>
-        mapTransactionRow(row, accountsById, projectsById, balanceById),
+        mapTransactionRow(row, accountsById, projectsById, balanceById, exportLoanIds),
       ),
       error: null,
     }

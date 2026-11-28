@@ -69,12 +69,14 @@ export function DashboardView({
   limited = false,
   overBudget = [],
   showAssets = false,
+  loansSummary = null,
 }: {
   model: DashboardModel | null
   error: string | null
   limited?: boolean
   overBudget?: readonly OverBudgetProject[]
   showAssets?: boolean
+  loansSummary?: { outstanding: number; activeCount: number } | null
 }) {
   if (limited) {
     return <LimitedDashboard />
@@ -91,7 +93,14 @@ export function DashboardView({
     )
   }
 
-  return <DashboardSections model={model} overBudget={overBudget} showAssets={showAssets} />
+  return (
+    <DashboardSections
+      model={model}
+      overBudget={overBudget}
+      showAssets={showAssets}
+      loansSummary={loansSummary}
+    />
+  )
 }
 
 function LimitedDashboard() {
@@ -115,10 +124,12 @@ function DashboardSections({
   model,
   overBudget,
   showAssets,
+  loansSummary,
 }: {
   model: DashboardModel
   overBudget: readonly OverBudgetProject[]
   showAssets: boolean
+  loansSummary: { outstanding: number; activeCount: number } | null
 }) {
   const access = useAccess()
   const showFinancials = access.showFinancials
@@ -176,17 +187,25 @@ function DashboardSections({
   }
 
   const adminExpense =
-    snapshot.operational + snapshot.marketing + snapshot.salary + snapshot.admin
+    snapshot.operational +
+    snapshot.marketing +
+    snapshot.salary +
+    snapshot.admin +
+    snapshot.finance
   // Screen heading: project costs plus VAT/Tax paid. The server's projectExpense
   // (and Project Cost Ratio) stays without tax; gross/net profit already subtract tax.
   const projectExpenseWithTax = snapshot.projectExpense + snapshot.tax
-  const slices = expenseSliceStyle.map((slice) => ({
+  const allSlices = expenseSliceStyle.map((slice) => ({
     ...slice,
     amount:
       slice.key === "operational" ? snapshot.operational + snapshot.admin : snapshot[slice.key],
   }))
+  const slices =
+    snapshot.finance === 0
+      ? allSlices.filter((slice) => slice.key !== "finance")
+      : allSlices
   const summaryRows = slices
-  const adminBreakdown = new Set(["operational", "marketing", "salary"])
+  const adminBreakdown = new Set(["operational", "marketing", "salary", "finance"])
   const projectRows = summaryRows.filter((slice) => !adminBreakdown.has(slice.key))
   const adminRows = summaryRows.filter((slice) => adminBreakdown.has(slice.key))
   const previousWeek = model.weeks[model.weeks.length - 2]
@@ -266,49 +285,101 @@ function DashboardSections({
             />
           ) : null}
         </div>
-        <div className="grid min-w-0 grid-cols-2 gap-2.5 md:grid-cols-6 md:gap-0 md:overflow-hidden md:rounded-card md:glass-panel xl:grid-cols-5">
-          <CompactMetric
-            label="Gross Profit"
-            value={snapshot.grossProfit}
-            detail={
-              snapshot.grossDelta == null
-                ? undefined
-                : `${formatDelta(snapshot.grossDelta)} Vs Last FY`
-            }
-            tone={snapshot.grossProfit < 0 ? "negative" : "default"}
-            href={pnlHref}
-            className="md:col-span-2 xl:col-span-1"
-          />
-          <CompactMetric
-            label="Accounts Receivable"
-            value={model.receivables}
-            detail={stockDetail}
-            href={receivableHref}
-            className="md:col-span-2 xl:col-span-1"
-          />
-          <CompactMetric
-            label="Accounts Payable"
-            value={model.payables}
-            detail={stockDetail}
-            tone={model.payables > 0 ? "warning" : "default"}
-            href={payableHref}
-            className="md:col-span-2 xl:col-span-1"
-          />
-          <CompactMetric
-            label="Forecasted Profit"
-            value={model.forecastedProfit}
-            detail="Receivable Minus Payable"
-            tone={model.forecastedProfit < 0 ? "negative" : "positive"}
-            icon={model.forecastedProfit < 0 ? TrendingDown : TrendingUp}
-            className="md:col-span-3 md:border-t md:border-l-0 xl:col-span-1 xl:border-t-0 xl:border-l"
-          />
-          <CompactMetric
-            label="Withdrawal"
-            value={snapshot.withdrawal}
-            wide
-            className="md:border-t xl:border-t-0"
-          />
-        </div>
+        {loansSummary ? (
+          <div className="grid min-w-0 grid-cols-2 gap-2.5 md:grid-cols-6 md:gap-0 md:overflow-hidden md:rounded-card md:glass-panel xl:grid-cols-6">
+            <CompactMetric
+              label="Gross Profit"
+              value={snapshot.grossProfit}
+              detail={
+                snapshot.grossDelta == null
+                  ? undefined
+                  : `${formatDelta(snapshot.grossDelta)} Vs Last FY`
+              }
+              tone={snapshot.grossProfit < 0 ? "negative" : "default"}
+              href={pnlHref}
+              className="md:col-span-2 xl:col-span-1"
+            />
+            <CompactMetric
+              label="Accounts Receivable"
+              value={model.receivables}
+              detail={stockDetail}
+              href={receivableHref}
+              className="md:col-span-2 xl:col-span-1"
+            />
+            <CompactMetric
+              label="Accounts Payable"
+              value={model.payables}
+              detail={stockDetail}
+              tone={model.payables > 0 ? "warning" : "default"}
+              href={payableHref}
+              className="md:col-span-2 xl:col-span-1"
+            />
+            <CompactMetric
+              label="Forecasted Profit"
+              value={model.forecastedProfit}
+              detail="Receivable Minus Payable"
+              tone={model.forecastedProfit < 0 ? "negative" : "positive"}
+              icon={model.forecastedProfit < 0 ? TrendingDown : TrendingUp}
+              className="md:col-span-2 md:border-t md:border-l-0 xl:col-span-1 xl:border-t-0 xl:border-l"
+            />
+            <CompactMetric
+              label="Withdrawal"
+              value={snapshot.withdrawal}
+              className="md:col-span-2 md:border-t xl:col-span-1 xl:border-t-0"
+            />
+            <CompactMetric
+              label="Loans Outstanding"
+              value={loansSummary.outstanding}
+              detail={`${loansSummary.activeCount} Active`}
+              href="/accounts/loans"
+              className="md:col-span-2 md:border-t xl:col-span-1 xl:border-t-0"
+            />
+          </div>
+        ) : (
+          <div className="grid min-w-0 grid-cols-2 gap-2.5 md:grid-cols-6 md:gap-0 md:overflow-hidden md:rounded-card md:glass-panel xl:grid-cols-5">
+            <CompactMetric
+              label="Gross Profit"
+              value={snapshot.grossProfit}
+              detail={
+                snapshot.grossDelta == null
+                  ? undefined
+                  : `${formatDelta(snapshot.grossDelta)} Vs Last FY`
+              }
+              tone={snapshot.grossProfit < 0 ? "negative" : "default"}
+              href={pnlHref}
+              className="md:col-span-2 xl:col-span-1"
+            />
+            <CompactMetric
+              label="Accounts Receivable"
+              value={model.receivables}
+              detail={stockDetail}
+              href={receivableHref}
+              className="md:col-span-2 xl:col-span-1"
+            />
+            <CompactMetric
+              label="Accounts Payable"
+              value={model.payables}
+              detail={stockDetail}
+              tone={model.payables > 0 ? "warning" : "default"}
+              href={payableHref}
+              className="md:col-span-2 xl:col-span-1"
+            />
+            <CompactMetric
+              label="Forecasted Profit"
+              value={model.forecastedProfit}
+              detail="Receivable Minus Payable"
+              tone={model.forecastedProfit < 0 ? "negative" : "positive"}
+              icon={model.forecastedProfit < 0 ? TrendingDown : TrendingUp}
+              className="md:col-span-3 md:border-t md:border-l-0 xl:col-span-1 xl:border-t-0 xl:border-l"
+            />
+            <CompactMetric
+              label="Withdrawal"
+              value={snapshot.withdrawal}
+              wide
+              className="md:border-t xl:border-t-0"
+            />
+          </div>
+        )}
       </section>
 
       <OverBudgetCard projects={overBudget} />
@@ -1140,10 +1211,22 @@ function downloadDashboard(
     ["Subcontractor Cost", formatExactBdt(snapshot.subcontractor)],
     ["Project Overhead", formatExactBdt(snapshot.projectOverhead)],
     ["Tax Paid", formatExactBdt(snapshot.tax)],
-    ["Admin Expense", formatExactBdt(snapshot.operational + snapshot.marketing + snapshot.salary + snapshot.admin)],
+    [
+      "Admin Expense",
+      formatExactBdt(
+        snapshot.operational +
+          snapshot.marketing +
+          snapshot.salary +
+          snapshot.admin +
+          snapshot.finance,
+      ),
+    ],
     ["Operational Expense", formatExactBdt(snapshot.operational + snapshot.admin)],
     ["Marketing", formatExactBdt(snapshot.marketing)],
     ["Employee Salary", formatExactBdt(snapshot.salary)],
+    ...(snapshot.finance > 0
+      ? [["Finance Cost", formatExactBdt(snapshot.finance)] as (string | number)[]]
+      : []),
     ["Collection Rate", snapshot.collectionRate],
     ["Expense Ratio", snapshot.expenseRatio],
     ["Gross Profit Margin", snapshot.grossMargin],

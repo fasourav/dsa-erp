@@ -67,6 +67,10 @@ export function PermissionMatrixEditor({
                         <Lock aria-hidden="true" className="size-3" />
                         Owners Only
                       </span>
+                    ) : module.key === "loans" ? (
+                      <span className="text-label font-normal text-muted-foreground">
+                        Needs Banking View And Show Financial Figures
+                      </span>
                     ) : null}
                   </span>
                 </TableCell>

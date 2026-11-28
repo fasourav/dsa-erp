@@ -11,6 +11,7 @@ One cost, one bank outflow. Do not record the same cost twice.
 - **Client invoice and client payment**: money in. Not a cost.
 - **Payroll**: salary paid to employees.
 - **VAT/Tax payment**: tax paid to the authority.
+- **Loans** (`/accounts/loans`): borrowed loans (`bank`, `personal`, or `director`) — disbursements received into a bank account and repayments (principal plus optional interest) paid from a bank account. Disbursement fees, if any, are recorded manually as an Operational Expense under `Bank Charges`.
 
 Vendor costs only go purchase order, then vendor bill, then vendor payment. The Operational Expense form has no vendor picker. Existing operational expense rows that already have a vendor stay on the list and can still be read. New rows cannot set a vendor, and an edit cannot change `vendor_id`.
 
@@ -21,6 +22,7 @@ Saving posts one outflow. The triggers keep the bank line in step with the sourc
 - An operational expense runs `sync_operational_expense_bank_tx`: outflow, source `operational_expense`, date `expense_date`, amount and bank account from the expense, linked by `operational_expense_id`.
 - A vendor payment runs `sync_vendor_payment_bank_tx`: outflow, source `vendor_expense`, date `paid_on`, linked by `vendor_payment_id`. The project, when there is one, comes from the purchase order. The bank ledger labels a vendor payment whose purchase order has no project as Operational Expense (PO). A vendor payment on a project stays Vendor Expense.
 - Payroll posts an outflow with source `payroll`. A VAT/Tax payment posts its own outflow. A client payment posts an inflow.
+- A loan entry runs `sync_loan_entry_bank_tx`: one bank line per entry, linked by `loan_entry_id`. A disbursement posts an inflow with source `loan_received`; a repayment posts a single outflow (`principal_amount + interest_amount`) with source `loan_repayment`.
 
 Deleting the source removes its bank line. Do not also enter an operational expense for a cost that already has a vendor payment.
 
@@ -47,6 +49,7 @@ An operational purchase order payment (cash) or bill (accrual) uses the purchase
 - **Project overhead**: operational expenses linked to a project. They are not also counted as operational, salary, or marketing.
 - **Salary**: operational expenses with no project whose resolved group is salary, plus operational purchase orders in that group, plus payroll outflows on the bank ledger.
 - **Marketing**: operational expenses with no project whose resolved group is marketing, plus operational purchase orders in that group.
+- **Finance Cost**: interest paid on loan repayments (`loan_entries.interest_amount` where `kind = 'repayment'`). Counted inside Admin Expense on the dashboard Expense Summary, Financial Report profit and loss, and Net Profit. Principal repayments lower `Loans Payable` on the Balance Sheet; principal is never an expense and never touches Revenue or Withdrawal.
 - **Tax**: VAT/Tax payments. Counted in gross profit. In the calculations it is separate from project expense; the dashboard Expense Summary heading adds it on screen (see Dashboard figures).
 
 Project expense is material + subcontractor + project overhead. Admin Expense is operational + marketing + salary. The profit JSON still has an `admin` key so existing sums keep working. That key is zero, because no row resolves to admin, and it is not shown as its own line. Adding it again would double-count. Gross profit is client collections minus project expense minus tax. Net profit subtracts Admin Expense. On the Financial Report, Admin Expense also includes depreciation, as it did before. The dashboard Expense Summary "Project Expense" heading shows project expense plus tax, with Tax Paid as a row under it; Project Cost Ratio (shown as "Project Cost (Excl. Tax)") still uses project expense without tax.
@@ -65,7 +68,7 @@ These two cards are calculated in the app from figures the dashboard already loa
 
 ## Duplicates
 
-Before an operational expense or a vendor payment is saved, the server looks for another operational expense or vendor payment with the same amount, the same bank account, and a date within 7 days. The form lists each match (type, date, amount, vendor or category). Saving then requires **This Is Not A Duplicate** and a reason. The reason is stored at the start of notes as `Duplicate override: `.
+Before an operational expense or a vendor payment is saved, the server looks for another operational expense or vendor payment with the same amount, the same bank account, and a date within 7 days. The form lists each match (type, date, amount, vendor or category). Saving then requires **This Is Not A Duplicate** and a reason. The reason is stored at the start of notes as `Duplicate override: `. The duplicate check does not apply to loan repayments, because recurring monthly installments repeat the same amount on purpose.
 
 The database rejects an operational expense insert, or an update that sets or changes `vendor_id`. Apply `supabase/migrations/20261023150000_operational_expense_no_vendor.sql` before using the new columns. It does not update or delete existing rows.
 

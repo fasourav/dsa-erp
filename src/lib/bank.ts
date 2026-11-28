@@ -19,6 +19,8 @@ export const bankSourceKinds = [
   "transfer",
   "deposit",
   "withdrawal",
+  "loan_received",
+  "loan_repayment",
 ] as const
 export type BankSourceKind = (typeof bankSourceKinds)[number]
 
@@ -59,6 +61,10 @@ export function bankSourceLabel(
       return "Deposit"
     case "withdrawal":
       return "Withdrawal"
+    case "loan_received":
+      return "Loan Received"
+    case "loan_repayment":
+      return "Loan Repayment"
   }
 }
 
@@ -96,6 +102,8 @@ export type BankTransactionRow = {
   balance: number
   linked: boolean
   transferId: string
+  loanEntryId: string
+  loanId: string
 }
 
 export type AccountFilter = {

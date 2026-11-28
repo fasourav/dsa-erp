@@ -58,6 +58,7 @@ export type YearSnapshot = {
   operational: number
   marketing: number
   salary: number
+  finance: number
   projectExpense: number
   collectionRate: number
   expenseRatio: number
@@ -637,6 +638,7 @@ function buildSpan(year: number, end: string, books: Books): YearSnapshot {
     operational: expenses.operational,
     marketing: expenses.marketing,
     salary: expenses.salary,
+    finance: expenses.finance,
     projectExpense,
     collectionRate: books.collectionRate,
     expenseRatio: percentOf(expenses.total, revenue),
@@ -786,6 +788,7 @@ function buildYear(year: number, today: string, currentYear: number, books: Book
     operational: expenses.operational,
     marketing: expenses.marketing,
     salary: expenses.salary,
+    finance: expenses.finance,
     projectExpense,
     // Whole receivable ledger. Invoice dates do not make a clean fiscal cut of this rate.
     collectionRate: books.collectionRate,
@@ -818,6 +821,7 @@ type ExpenseTotals = {
   operational: number
   marketing: number
   salary: number
+  finance: number
   total: number
 }
 
@@ -826,10 +830,16 @@ function projectExpenseOf(expenses: ExpenseTotals): number {
 }
 
 function adminExpenseOf(expenses: ExpenseTotals): number {
-  // Admin Expense is the total of the three office groups. The admin field
-  // stays so a leftover bucket is included once, not shown as its own line.
+  // Admin Expense is the total of the three office groups plus finance cost.
+  // The admin field stays so a leftover bucket is included once, not shown as its own line.
   // Project-linked costs and VAT/Tax records are not in these buckets.
-  return expenses.operational + expenses.marketing + expenses.salary + expenses.admin
+  return (
+    expenses.operational +
+    expenses.marketing +
+    expenses.salary +
+    expenses.admin +
+    expenses.finance
+  )
 }
 
 function grossProfitOf(revenue: number, expenses: ExpenseTotals): number {
@@ -843,6 +853,7 @@ function netProfitOf(revenue: number, expenses: ExpenseTotals): number {
 }
 
 function expenseTotals(books: Books, start: string, end: string): ExpenseTotals {
+  // Legacy 19-table fallback excludes loan interest (finance = 0).
   const totals: ExpenseTotals = {
     material: 0,
     subcontractor: 0,
@@ -852,6 +863,7 @@ function expenseTotals(books: Books, start: string, end: string): ExpenseTotals 
     operational: 0,
     marketing: 0,
     salary: 0,
+    finance: 0,
     total: 0,
   }
 
@@ -908,7 +920,8 @@ function expenseTotals(books: Books, start: string, end: string): ExpenseTotals 
     totals.admin +
     totals.operational +
     totals.marketing +
-    totals.salary
+    totals.salary +
+    totals.finance
   return totals
 }
 

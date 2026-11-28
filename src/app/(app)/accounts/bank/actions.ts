@@ -406,7 +406,7 @@ export async function deleteBankTransaction(id: string): Promise<DeleteResult> {
   const existing = await supabase
     .from("bank_transactions")
     .select(
-      "id, income_id, vendor_payment_id, operational_expense_id, vat_tax_payment_id, payroll_line_id",
+      "id, source_kind, income_id, vendor_payment_id, operational_expense_id, vat_tax_payment_id, payroll_line_id, loan_entry_id",
     )
     .eq("id", id)
     .limit(1)
@@ -418,6 +418,16 @@ export async function deleteBankTransaction(id: string): Promise<DeleteResult> {
   const row = existing.data?.[0]
   if (!row) {
     return { error: "That transaction could not be found." }
+  }
+
+  if (
+    row.loan_entry_id ||
+    row.source_kind === "loan_received" ||
+    row.source_kind === "loan_repayment"
+  ) {
+    return {
+      error: "This transaction comes from a loan. Change it in Loans.",
+    }
   }
 
   if (row.payroll_line_id) {
@@ -574,6 +584,8 @@ function revalidateBankAccounts() {
   revalidatePath("/accounts/receivable")
   revalidatePath("/purchase-orders")
   revalidatePath("/purchase-orders/[id]", "page")
+  revalidatePath("/accounts/loans")
+  revalidatePath("/accounts/loans/[id]", "page")
 }
 
 function isManualKind(value: string): value is "deposit" | "withdrawal" {
@@ -636,7 +648,7 @@ async function saveBankMovement(
     const existing = await supabase
       .from("bank_transactions")
       .select(
-        "source_kind, income_id, vendor_payment_id, operational_expense_id, vat_tax_payment_id, payroll_line_id, transfer_id",
+        "source_kind, income_id, vendor_payment_id, operational_expense_id, vat_tax_payment_id, payroll_line_id, transfer_id, loan_entry_id",
       )
       .eq("id", id)
       .limit(1)
@@ -647,6 +659,15 @@ async function saveBankMovement(
     const row = existing.data?.[0]
     if (!row) {
       return { error: "That transaction could not be found." }
+    }
+    if (
+      row.loan_entry_id ||
+      row.source_kind === "loan_received" ||
+      row.source_kind === "loan_repayment"
+    ) {
+      return {
+        error: "This transaction comes from a loan. Change it in Loans.",
+      }
     }
     if (
       row.income_id ||
