@@ -17,6 +17,7 @@ export default async function LoanDetailPage({
     <LoanDetailView
       loan={detail.loan}
       entries={detail.entries}
+      lenders={detail.lenderOptions}
       activeLoans={detail.activeLoans}
       bankAccounts={detail.bankAccounts}
       paymentMethods={detail.paymentMethods}

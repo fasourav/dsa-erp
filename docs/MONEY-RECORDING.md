@@ -11,7 +11,7 @@ One cost, one bank outflow. Do not record the same cost twice.
 - **Client invoice and client payment**: money in. Not a cost.
 - **Payroll**: salary paid to employees.
 - **VAT/Tax payment**: tax paid to the authority.
-- **Loans** (`/accounts/loans`): borrowed loans (`bank`, `personal`, or `director`) — disbursements received into a bank account and repayments (principal plus optional interest) paid from a bank account. Disbursement fees, if any, are recorded manually as an Operational Expense under `Bank Charges`.
+- **Loans** (`/accounts/loans`): borrowed loans (`bank`, `personal`, or `director`) — disbursements received into a bank account and repayments (principal plus optional interest) paid from a bank account. Each loan belongs to a lender from **Loans > Lenders**; the lender's name and type are copied onto the loan automatically. Disbursement fees, if any, are recorded manually as an Operational Expense under `Bank Charges`.
 
 Vendor costs only go purchase order, then vendor bill, then vendor payment. The Operational Expense form has no vendor picker. Existing operational expense rows that already have a vendor stay on the list and can still be read. New rows cannot set a vendor, and an edit cannot change `vendor_id`.
 

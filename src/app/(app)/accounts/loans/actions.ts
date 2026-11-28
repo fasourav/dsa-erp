@@ -12,6 +12,8 @@ import {
   firstUnfundedRepaymentDate,
   isIsoBefore,
   isLoanType,
+  lenderNameKey,
+  normalizeLenderName,
   parseInterestRate,
   parseNonNegativeAmount,
   parseTermMonths,
@@ -41,8 +43,11 @@ import { toNumber } from "@/lib/format"
 
 export type LoanFormInput = {
   version?: string
-  lenderName: string
-  loanType: string
+  lenderId: string
+  newLender?: {
+    name: string
+    lenderType: string
+  }
   reference: string
   principal: string
   startDate: string
@@ -57,8 +62,9 @@ export type LoanFormInput = {
 }
 
 export type LoanFormFieldErrors = {
-  lenderName?: string
-  loanType?: string
+  lenderId?: string
+  newLenderName?: string
+  newLenderType?: string
   reference?: string
   principal?: string
   startDate?: string
@@ -140,6 +146,8 @@ function revalidateLoans(loanId?: string) {
   if (loanId) {
     revalidatePath(`/accounts/loans/${loanId}`)
   }
+  revalidatePath("/accounts/loans/lenders")
+  revalidatePath("/accounts/loans/lenders/[id]", "page")
   revalidatePath("/accounts/bank")
   revalidatePath("/dashboard")
   revalidatePath("/reports")
@@ -164,6 +172,13 @@ async function cleanupOrphanLoan(
   }
 }
 
+async function cleanupOrphanLender(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  lenderId: string,
+) {
+  await supabase.from("lenders").delete().eq("id", lenderId)
+}
+
 export async function addLoan(input: LoanFormInput): Promise<LoanFormResult> {
   const denied = await denyUnless("loans", "add")
   if (denied) return { error: denied }
@@ -186,8 +201,14 @@ async function saveLoan(
   id: string | null,
   input: LoanFormInput,
 ): Promise<LoanFormResult> {
-  const lenderName = input.lenderName.trim()
-  const loanType = input.loanType.trim()
+  const hasNewLender = input.newLender !== undefined
+  const newLenderName = hasNewLender
+    ? normalizeLenderName(input.newLender?.name ?? "")
+    : ""
+  const newLenderType = hasNewLender
+    ? (input.newLender?.lenderType ?? "").trim()
+    : ""
+  const lenderIdInput = input.lenderId.trim()
   const reference = input.reference.trim()
   const startDate = input.startDate.trim()
   const notes = input.notes.trim()
@@ -198,14 +219,18 @@ async function saveLoan(
 
   const fieldErrors: LoanFormFieldErrors = {}
 
-  if (!lenderName) {
-    fieldErrors.lenderName = "Enter the lender's name."
-  } else if (lenderName.length > 120) {
-    fieldErrors.lenderName = "Keep the lender name to 120 characters or fewer."
-  }
-
-  if (!isLoanType(loanType)) {
-    fieldErrors.loanType = "Choose a loan type."
+  if (hasNewLender) {
+    if (!newLenderName) {
+      fieldErrors.newLenderName = "Enter the lender's name."
+    } else if (newLenderName.length > 120) {
+      fieldErrors.newLenderName =
+        "Keep the lender name to 120 characters or fewer."
+    }
+    if (!isLoanType(newLenderType)) {
+      fieldErrors.newLenderType = "Choose a lender type."
+    }
+  } else if (!isUuid(lenderIdInput)) {
+    fieldErrors.lenderId = "Choose a lender."
   }
 
   if (reference.length > 80) {
@@ -242,8 +267,7 @@ async function saveLoan(
   if (
     Object.keys(fieldErrors).length > 0 ||
     principal === null ||
-    principal <= 0 ||
-    !isLoanType(loanType)
+    principal <= 0
   ) {
     return { error: null, fieldErrors }
   }
@@ -252,24 +276,6 @@ async function saveLoan(
   const user = await getCurrentUser()
   if (!user) {
     return { error: "You must be signed in." }
-  }
-
-  let resolvedBankId: string | null = null
-  if (receivedNow) {
-    const bank = await resolveBankAccountId(
-      supabase,
-      input.bankAccountId ?? "",
-      input.newAccountName ?? "",
-      input.newBankName ?? "",
-      { requireActive: true },
-    )
-    if (bank.fieldError) {
-      return { error: null, fieldErrors: { bankAccountId: bank.fieldError } }
-    }
-    if (bank.error || !bank.id) {
-      return { error: bank.error ?? "Could not save this loan." }
-    }
-    resolvedBankId = bank.id
   }
 
   if (id) {
@@ -313,9 +319,80 @@ async function saveLoan(
     }
   }
 
+  let resolvedLenderId = lenderIdInput
+  let createdLenderId: string | null = null
+
+  if (hasNewLender) {
+    const existingLenders = await supabase.from("lenders").select("id, name")
+    if (existingLenders.error) {
+      return { error: "Could not save this loan." }
+    }
+    const wantedKey = lenderNameKey(newLenderName)
+    const duplicate = (existingLenders.data ?? []).some(
+      (row) => lenderNameKey(row.name ?? "") === wantedKey,
+    )
+    if (duplicate) {
+      return {
+        error: null,
+        fieldErrors: {
+          newLenderName:
+            "That lender already exists. Choose it from the list.",
+        },
+      }
+    }
+
+    const lenderInsert = await supabase
+      .from("lenders")
+      .insert({ name: newLenderName, lender_type: newLenderType })
+      .select("id")
+      .single()
+
+    if (lenderInsert.error || !lenderInsert.data?.id) {
+      const issue = dbIssue(lenderInsert.error)
+      if (issue?.field === "name") {
+        return { error: null, fieldErrors: { newLenderName: issue.message } }
+      }
+      if (issue?.field === "lenderType") {
+        return { error: null, fieldErrors: { newLenderType: issue.message } }
+      }
+      return {
+        error: friendlyDbError(
+          lenderInsert.error,
+          "Could not save this loan.",
+        ),
+      }
+    }
+
+    resolvedLenderId = lenderInsert.data.id
+    createdLenderId = lenderInsert.data.id
+  }
+
+  let resolvedBankId: string | null = null
+  if (receivedNow) {
+    const bank = await resolveBankAccountId(
+      supabase,
+      input.bankAccountId ?? "",
+      input.newAccountName ?? "",
+      input.newBankName ?? "",
+      { requireActive: true },
+    )
+    if (bank.fieldError) {
+      if (createdLenderId) {
+        await cleanupOrphanLender(supabase, createdLenderId)
+      }
+      return { error: null, fieldErrors: { bankAccountId: bank.fieldError } }
+    }
+    if (bank.error || !bank.id) {
+      if (createdLenderId) {
+        await cleanupOrphanLender(supabase, createdLenderId)
+      }
+      return { error: bank.error ?? "Could not save this loan." }
+    }
+    resolvedBankId = bank.id
+  }
+
   const values = {
-    lender_name: lenderName,
-    loan_type: loanType,
+    lender_id: resolvedLenderId,
     reference: reference || null,
     principal,
     start_date: startDate,
@@ -334,6 +411,9 @@ async function saveLoan(
     ).select("id")
 
     if (error) {
+      if (createdLenderId) {
+        await cleanupOrphanLender(supabase, createdLenderId)
+      }
       const stale = staleWriteMessage(error)
       if (stale) return { error: stale }
       const issue = dbIssue(error)
@@ -343,13 +423,19 @@ async function saveLoan(
       if (issue?.field === "principal") {
         return { error: null, fieldErrors: { principal: issue.message } }
       }
-      if (issue?.field === "lenderName") {
-        return { error: null, fieldErrors: { lenderName: issue.message } }
+      if (
+        issue?.field === "lenderId" ||
+        issue?.message === "Lender could not be found."
+      ) {
+        return { error: null, fieldErrors: { lenderId: issue.message } }
       }
       return { error: friendlyDbError(error, "Could not save this loan.") }
     }
 
     if (!data || data.length === 0) {
+      if (createdLenderId) {
+        await cleanupOrphanLender(supabase, createdLenderId)
+      }
       return {
         error: missedUpdateMessage(input.version, "That loan could not be found."),
       }
@@ -366,9 +452,18 @@ async function saveLoan(
     .single()
 
   if (inserted.error || !inserted.data?.id) {
+    if (createdLenderId) {
+      await cleanupOrphanLender(supabase, createdLenderId)
+    }
     const issue = dbIssue(inserted.error)
     if (issue?.field === "startDate") {
       return { error: null, fieldErrors: { startDate: issue.message } }
+    }
+    if (
+      issue?.field === "lenderId" ||
+      issue?.message === "Lender could not be found."
+    ) {
+      return { error: null, fieldErrors: { lenderId: issue.message } }
     }
     return {
       error: friendlyDbError(inserted.error, "Could not save this loan."),
@@ -391,6 +486,9 @@ async function saveLoan(
 
     if (entryInsert.error) {
       await cleanupOrphanLoan(supabase, createdLoanId)
+      if (createdLenderId) {
+        await cleanupOrphanLender(supabase, createdLenderId)
+      }
       const issue = dbIssue(entryInsert.error)
       if (issue?.field === "bankAccountId") {
         return {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useMemo, useState, useTransition } from "react"
 
 import {
   addLoan,
@@ -10,6 +10,7 @@ import {
 import { BankAccountField } from "@/components/bank-account-field"
 import { MoneyInput } from "@/components/money-input"
 import { NameCombobox } from "@/components/name-combobox"
+import { RecordPicker, type PickerOption } from "@/components/record-picker"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -44,11 +45,14 @@ import {
 import { formatIsoDate } from "@/lib/format"
 import {
   capStartDateMax,
+  lenderNameKey,
   loanTypeLabel,
   loanTypes,
+  normalizeLenderName,
   parseInterestRate,
   parseTermMonths,
   START_AFTER_ENTRY_MESSAGE,
+  type LenderOption,
   type LoanRow,
   type LoanType,
 } from "@/lib/loans"
@@ -73,6 +77,8 @@ export function LoanFormDialog({
   open,
   onOpenChange,
   loan,
+  lenders,
+  defaultLenderId,
   bankAccounts,
   paymentMethods,
   onCreated,
@@ -80,6 +86,8 @@ export function LoanFormDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   loan: LoanRow | null
+  lenders: readonly LenderOption[]
+  defaultLenderId?: string
   bankAccounts: readonly BankAccountChoice[]
   paymentMethods: readonly string[]
   onCreated?: (loanId: string) => void
@@ -92,8 +100,17 @@ export function LoanFormDialog({
       ? capStartDateMax(today, loan.earliestEntryDate)
       : today
 
-  const [lenderName, setLenderName] = useState(loan?.lenderName ?? "")
-  const [loanType, setLoanType] = useState<LoanType>(loan?.loanType ?? "bank")
+  const initialLenderId =
+    loan?.lenderId ??
+    (defaultLenderId &&
+    lenders.some((item) => item.id === defaultLenderId && item.isActive)
+      ? defaultLenderId
+      : "")
+
+  const [lenderId, setLenderId] = useState(initialLenderId)
+  const [addingNewLender, setAddingNewLender] = useState(false)
+  const [newLenderName, setNewLenderName] = useState("")
+  const [newLenderType, setNewLenderType] = useState<LoanType>("bank")
   const [reference, setReference] = useState(loan?.reference ?? "")
   const [principal, setPrincipal] = useState(loan ? String(loan.principal) : "")
   const [startDate, setStartDate] = useState(loan?.startDate || today)
@@ -116,15 +133,67 @@ export function LoanFormDialog({
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, startSubmit] = useTransition()
 
+  const lenderItems = useMemo<PickerOption[]>(() => {
+    const allowed = lenders.filter(
+      (item) => item.isActive || (loan !== null && item.id === loan.lenderId),
+    )
+    return allowed.map((item) => ({
+      value: item.id,
+      label: item.isActive ? item.name : `${item.name} (Inactive)`,
+      hint: loanTypeLabel(item.lenderType),
+    }))
+  }, [lenders, loan])
+
+  const selectedLender = useMemo(() => {
+    if (!lenderId) return null
+    const found = lenders.find((item) => item.id === lenderId)
+    if (found) return found
+    if (loan && loan.lenderId === lenderId) {
+      return {
+        id: loan.lenderId,
+        name: loan.lenderName,
+        lenderType: loan.loanType,
+        isActive: false,
+      }
+    }
+    return null
+  }, [lenderId, lenders, loan])
+
+  const matchingExistingLender = useMemo(() => {
+    const key = lenderNameKey(newLenderName)
+    if (!key) return null
+    return lenders.find((item) => lenderNameKey(item.name) === key) ?? null
+  }, [lenders, newLenderName])
+
   const parsedPrincipal = parseProjectValue(principal)
   const rateCheck = parseInterestRate(interestRate)
   const termCheck = parseTermMonths(termMonths)
   const hasAccounts =
     bankAccounts.some((account) => account.isActive) || Boolean(bankAccountId)
 
-  const lenderError =
-    serverErrors.lenderName ??
-    (attempted && !lenderName.trim() ? "Enter the lender's name." : null)
+  const lenderIdError =
+    serverErrors.lenderId ??
+    (!addingNewLender && attempted && !lenderId ? "Choose a lender." : null)
+
+  const newLenderNameClientError = (() => {
+    if (!addingNewLender) return null
+    const normalized = normalizeLenderName(newLenderName)
+    if (!normalized) {
+      return attempted ? "Enter the lender's name." : null
+    }
+    if (normalized.length > 120) {
+      return "Keep the lender name to 120 characters or fewer."
+    }
+    if (matchingExistingLender) {
+      return matchingExistingLender.isActive
+        ? "That lender already exists. Choose it from the list."
+        : "That lender already exists. Choose it from the list. It is set to Inactive; reactivate it in Lenders."
+    }
+    return null
+  })()
+  const newLenderNameError =
+    serverErrors.newLenderName ?? newLenderNameClientError
+  const newLenderTypeError = serverErrors.newLenderType ?? null
 
   const principalClientError = (() => {
     if (!attempted) return null
@@ -168,13 +237,40 @@ export function LoanFormDialog({
     onOpenChange(nextOpen)
   }
 
+  function switchToAddNewLender() {
+    setAddingNewLender(true)
+    setServerErrors((prev) => ({
+      ...prev,
+      lenderId: undefined,
+      newLenderName: undefined,
+      newLenderType: undefined,
+    }))
+  }
+
+  function switchToExistingLender() {
+    setAddingNewLender(false)
+    setServerErrors((prev) => ({
+      ...prev,
+      lenderId: undefined,
+      newLenderName: undefined,
+      newLenderType: undefined,
+    }))
+  }
+
   function handleSubmit() {
     setAttempted(true)
     setServerErrors({})
     setFormError(null)
 
+    const normalizedNewLender = normalizeLenderName(newLenderName)
+    const lenderInvalid = addingNewLender
+      ? !normalizedNewLender ||
+        normalizedNewLender.length > 120 ||
+        Boolean(matchingExistingLender)
+      : !lenderId
+
     if (
-      !lenderName.trim() ||
+      lenderInvalid ||
       parsedPrincipal === null ||
       parsedPrincipal <= 0 ||
       Boolean(amountError(principal, "principal")) ||
@@ -204,9 +300,7 @@ export function LoanFormDialog({
       }
     }
 
-    const payload = {
-      lenderName: lenderName.trim(),
-      loanType,
+    const commonPayload = {
       reference: reference.trim(),
       principal: principal.trim(),
       startDate,
@@ -221,6 +315,20 @@ export function LoanFormDialog({
         !loanId && receivedNow && !hasAccounts ? bankName.trim() : "",
       paymentMethod: !loanId && receivedNow ? paymentMethod.trim() : "",
     }
+
+    const payload = addingNewLender
+      ? {
+          ...commonPayload,
+          lenderId: "",
+          newLender: {
+            name: normalizedNewLender,
+            lenderType: newLenderType,
+          },
+        }
+      : {
+          ...commonPayload,
+          lenderId,
+        }
 
     startSubmit(async () => {
       try {
@@ -264,49 +372,125 @@ export function LoanFormDialog({
             </p>
           ) : null}
           <FieldGroup layout="inset">
-            <Field data-invalid={Boolean(lenderError) || undefined}>
-              <FieldLabel htmlFor="loan-lender">Lender</FieldLabel>
-              <Input
-                id="loan-lender"
-                maxLength={120}
-                enterKeyHint="next"
-                value={lenderName}
-                disabled={pending}
-                placeholder="e.g. BRAC Bank PLC or Saifur Rahman Jony"
-                aria-invalid={Boolean(lenderError)}
-                onChange={(event) => setLenderName(event.target.value)}
-              />
-              {lenderError ? <FieldError>{lenderError}</FieldError> : null}
-            </Field>
-            <Field span="half" data-invalid={Boolean(serverErrors.loanType) || undefined}>
-              <FieldLabel htmlFor="loan-type">Loan Type</FieldLabel>
-              <Select
-                items={typeItems}
-                value={loanType}
-                disabled={pending}
-                onValueChange={(value) => {
-                  if (value && (value === "bank" || value === "personal" || value === "director")) {
-                    setLoanType(value)
+            {!addingNewLender ? (
+              <Field data-invalid={Boolean(lenderIdError) || undefined}>
+                <FieldLabel htmlFor="loan-lender">Lender</FieldLabel>
+                <RecordPicker
+                  id="loan-lender"
+                  value={lenderId}
+                  onValueChange={setLenderId}
+                  options={lenderItems}
+                  placeholder="Choose a lender"
+                  searchPlaceholder="Search lenders"
+                  emptyText="No lenders yet. Add one below."
+                  fallbackLabel={
+                    loan ? `${loan.lenderName} (Inactive)` : "Saved lender"
                   }
-                }}
-              >
-                <SelectTrigger id="loan-type" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="start">
-                  {typeItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {serverErrors.loanType ? (
-                <FieldError>{serverErrors.loanType}</FieldError>
-              ) : null}
-            </Field>
-            <Field span="half" data-invalid={Boolean(serverErrors.reference) || undefined}>
-              <FieldLabel htmlFor="loan-reference">Reference (Optional)</FieldLabel>
+                  disabled={pending}
+                  invalid={Boolean(lenderIdError)}
+                />
+                {lenderIdError ? (
+                  <FieldError>{lenderIdError}</FieldError>
+                ) : null}
+                {selectedLender ? (
+                  <FieldDescription>
+                    Type: {loanTypeLabel(selectedLender.lenderType)}
+                  </FieldDescription>
+                ) : null}
+                <div className="flex items-center">
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    disabled={pending}
+                    className="h-auto px-0 pointer-coarse:h-11"
+                    onClick={switchToAddNewLender}
+                  >
+                    Add New Lender
+                  </Button>
+                </div>
+              </Field>
+            ) : (
+              <>
+                <Field
+                  span="half"
+                  data-invalid={Boolean(newLenderNameError) || undefined}
+                >
+                  <FieldLabel htmlFor="loan-new-lender-name">
+                    Lender Name
+                  </FieldLabel>
+                  <Input
+                    id="loan-new-lender-name"
+                    maxLength={120}
+                    enterKeyHint="next"
+                    value={newLenderName}
+                    disabled={pending}
+                    placeholder="e.g. BRAC Bank PLC or Saifur Rahman Jony"
+                    aria-invalid={Boolean(newLenderNameError)}
+                    onChange={(event) => setNewLenderName(event.target.value)}
+                  />
+                  {newLenderNameError ? (
+                    <FieldError>{newLenderNameError}</FieldError>
+                  ) : null}
+                </Field>
+                <Field
+                  span="half"
+                  data-invalid={Boolean(newLenderTypeError) || undefined}
+                >
+                  <FieldLabel htmlFor="loan-new-lender-type">
+                    Lender Type
+                  </FieldLabel>
+                  <Select
+                    items={typeItems}
+                    value={newLenderType}
+                    disabled={pending}
+                    onValueChange={(value) => {
+                      if (
+                        value &&
+                        (value === "bank" ||
+                          value === "personal" ||
+                          value === "director")
+                      ) {
+                        setNewLenderType(value)
+                      }
+                    }}
+                  >
+                    <SelectTrigger id="loan-new-lender-type" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="start">
+                      {typeItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {newLenderTypeError ? (
+                    <FieldError>{newLenderTypeError}</FieldError>
+                  ) : null}
+                </Field>
+                <div className="flex items-center px-4 py-2 md:col-span-2 md:p-0">
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    disabled={pending}
+                    className="h-auto px-0 pointer-coarse:h-11"
+                    onClick={switchToExistingLender}
+                  >
+                    Choose Existing Lender
+                  </Button>
+                </div>
+              </>
+            )}
+            <Field
+              span="half"
+              data-invalid={Boolean(serverErrors.reference) || undefined}
+            >
+              <FieldLabel htmlFor="loan-reference">
+                Reference (Optional)
+              </FieldLabel>
               <Input
                 id="loan-reference"
                 maxLength={80}
@@ -321,7 +505,10 @@ export function LoanFormDialog({
                 <FieldError>{serverErrors.reference}</FieldError>
               ) : null}
             </Field>
-            <Field span="half" data-invalid={Boolean(principalError) || undefined}>
+            <Field
+              span="half"
+              data-invalid={Boolean(principalError) || undefined}
+            >
               <FieldLabel htmlFor="loan-principal">Principal</FieldLabel>
               <MoneyInput
                 id="loan-principal"
@@ -333,7 +520,10 @@ export function LoanFormDialog({
               />
               {principalError ? <FieldError>{principalError}</FieldError> : null}
             </Field>
-            <Field span="half" data-invalid={Boolean(startDateError) || undefined}>
+            <Field
+              span="half"
+              data-invalid={Boolean(startDateError) || undefined}
+            >
               <FieldLabel htmlFor="loan-start-date">Start Date</FieldLabel>
               <Input
                 id="loan-start-date"
@@ -352,7 +542,9 @@ export function LoanFormDialog({
               ) : null}
             </Field>
             <Field span="half" data-invalid={Boolean(rateError) || undefined}>
-              <FieldLabel htmlFor="loan-rate">Interest Rate % p.a. (Optional)</FieldLabel>
+              <FieldLabel htmlFor="loan-rate">
+                Interest Rate % p.a. (Optional)
+              </FieldLabel>
               <Input
                 id="loan-rate"
                 inputMode="decimal"

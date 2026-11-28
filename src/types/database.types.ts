@@ -1290,6 +1290,45 @@ export type Database = {
         }
         Relationships: []
       }
+      lenders: {
+        Row: {
+          contact_person: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          lender_type: string
+          name: string
+          notes: string | null
+          phone: string | null
+          updated_at: string
+        }
+        Insert: {
+          contact_person?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          lender_type: string
+          name: string
+          notes?: string | null
+          phone?: string | null
+          updated_at?: string
+        }
+        Update: {
+          contact_person?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          lender_type?: string
+          name?: string
+          notes?: string | null
+          phone?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       loan_entries: {
         Row: {
           amount: number
@@ -1373,6 +1412,7 @@ export type Database = {
           created_by: string | null
           id: string
           interest_rate: number | null
+          lender_id: string
           lender_name: string
           loan_type: string
           notes: string | null
@@ -1388,8 +1428,9 @@ export type Database = {
           created_by?: string | null
           id?: string
           interest_rate?: number | null
-          lender_name: string
-          loan_type: string
+          lender_id?: string
+          lender_name?: string
+          loan_type?: string
           notes?: string | null
           principal: number
           reference?: string | null
@@ -1403,6 +1444,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           interest_rate?: number | null
+          lender_id?: string
           lender_name?: string
           loan_type?: string
           notes?: string | null
@@ -1413,7 +1455,15 @@ export type Database = {
           term_months?: number | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "loans_lender_id_fkey"
+            columns: ["lender_id"]
+            isOneToOne: false
+            referencedRelation: "lenders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       leads: {
         Row: {

@@ -63,6 +63,7 @@ import {
   roundMoney,
   sortLoanEntries,
   type ActiveLoanOption,
+  type LenderOption,
   type LoanEntryColumnId,
   type LoanEntryRow,
   type LoanRow,
@@ -75,6 +76,7 @@ import { savedToast } from "@/lib/saved"
 export function LoanDetailView({
   loan,
   entries,
+  lenders,
   activeLoans,
   bankAccounts,
   paymentMethods,
@@ -82,6 +84,7 @@ export function LoanDetailView({
 }: {
   loan: LoanRow | null
   entries: LoanEntryRow[]
+  lenders: LenderOption[]
   activeLoans: ActiveLoanOption[]
   bankAccounts: BankAccountChoice[]
   paymentMethods: string[]
@@ -279,10 +282,26 @@ export function LoanDetailView({
   return (
     <div className="flex flex-col gap-3.5">
       <PageHeader
-        title={currentLoan.lenderName}
+        title={
+          <Link
+            href={`/accounts/loans/lenders/${currentLoan.lenderId}`}
+            prefetch={false}
+            className="underline-offset-4 hover:underline"
+          >
+            {currentLoan.lenderName}
+          </Link>
+        }
         breadcrumbs={[
           { label: "Loans", href: "/accounts/loans" },
-          { label: currentLoan.lenderName },
+          {
+            label: currentLoan.lenderName,
+            href: `/accounts/loans/lenders/${currentLoan.lenderId}`,
+          },
+          {
+            label:
+              currentLoan.reference ||
+              `Loan · ${formatIsoDate(currentLoan.startDate)}`,
+          },
         ]}
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
@@ -873,6 +892,7 @@ export function LoanDetailView({
         open={editLoanOpen}
         onOpenChange={setEditLoanOpen}
         loan={currentLoan}
+        lenders={lenders}
         bankAccounts={bankAccounts}
         paymentMethods={paymentMethods}
       />
