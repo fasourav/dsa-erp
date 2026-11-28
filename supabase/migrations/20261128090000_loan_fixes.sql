@@ -89,7 +89,8 @@ begin
 
   -- v1.5.0 fix: date order. On every date, principal repaid up to and including
   -- that date must not exceed principal received up to and including that date.
-  -- Same-day receipts and repayments count together.
+  -- Same-day receipts and repayments count together. No repayment, not even
+  -- interest-only, may be dated before the first money was received.
   with entries as (
     select le.kind, le.entry_date, le.principal_amount
     from public.loan_entries le
@@ -103,7 +104,8 @@ begin
     select
       e.entry_date,
       coalesce(sum(e.principal_amount) filter (where e.kind = 'disbursement'), 0) as received,
-      coalesce(sum(e.principal_amount) filter (where e.kind = 'repayment'), 0) as repaid
+      coalesce(sum(e.principal_amount) filter (where e.kind = 'repayment'), 0) as repaid,
+      bool_or(e.kind = 'repayment') as has_repayment
     from entries e
     group by e.entry_date
   ),
@@ -111,13 +113,15 @@ begin
     select
       d.entry_date,
       sum(d.received) over (order by d.entry_date) as received_to_date,
-      sum(d.repaid) over (order by d.entry_date) as repaid_to_date
+      sum(d.repaid) over (order by d.entry_date) as repaid_to_date,
+      d.has_repayment
     from per_day d
   )
   select min(r.entry_date)
   into v_bad_date
   from running r
-  where r.repaid_to_date > r.received_to_date;
+  where r.repaid_to_date > r.received_to_date
+     or (r.has_repayment and r.received_to_date = 0);
 
   if v_bad_date is not null then
     raise exception 'A repayment can''t be dated before the loan money it repays was received.';

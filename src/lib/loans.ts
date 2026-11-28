@@ -318,23 +318,33 @@ export type DatedLoanPrincipal = {
 
 /**
  * Returns the first entry date on which principal repaid up to and including
- * that date exceeds principal received up to and including that date, or null.
- * Same-day receipts and repayments count together. Mirrors the M4 DB guard.
+ * that date exceeds principal received up to and including that date, or on
+ * which a repayment (even interest-only) is dated before any loan money was
+ * received, or null. Same-day receipts and repayments count together. Mirrors
+ * the M4 DB guard.
  */
 export function firstUnfundedRepaymentDate(
   entries: readonly DatedLoanPrincipal[],
 ): string | null {
-  const byDay = new Map<string, { received: number; repaid: number }>()
+  const byDay = new Map<
+    string,
+    { received: number; repaid: number; hasRepayment: boolean }
+  >()
   for (const entry of entries) {
     if (entry.kind !== "disbursement" && entry.kind !== "repayment") continue
     const day = entry.entryDate.slice(0, 10)
     if (!isIsoDate(day)) continue
     const cents = moneyCents(entry.principal)
-    const bucket = byDay.get(day) ?? { received: 0, repaid: 0 }
+    const bucket = byDay.get(day) ?? {
+      received: 0,
+      repaid: 0,
+      hasRepayment: false,
+    }
     if (entry.kind === "disbursement") {
       bucket.received += cents
     } else {
       bucket.repaid += cents
+      bucket.hasRepayment = true
     }
     byDay.set(day, bucket)
   }
@@ -346,7 +356,10 @@ export function firstUnfundedRepaymentDate(
     const bucket = byDay.get(day)!
     receivedToDate += bucket.received
     repaidToDate += bucket.repaid
-    if (repaidToDate > receivedToDate) {
+    if (
+      repaidToDate > receivedToDate ||
+      (bucket.hasRepayment && receivedToDate === 0)
+    ) {
       return day
     }
   }

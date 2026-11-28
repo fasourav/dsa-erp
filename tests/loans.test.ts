@@ -171,6 +171,29 @@ test("firstUnfundedRepaymentDate rejects repayments dated before enough funds ar
   )
 
   assert.equal(firstUnfundedRepaymentDate([]), null)
+
+  assert.equal(
+    firstUnfundedRepaymentDate([
+      { kind: "repayment", entryDate: "2026-11-05", principal: 0 },
+    ]),
+    "2026-11-05",
+  )
+
+  assert.equal(
+    firstUnfundedRepaymentDate([
+      { kind: "disbursement", entryDate: "2026-11-10", principal: 50_000 },
+      { kind: "repayment", entryDate: "2026-11-08", principal: 0 },
+    ]),
+    "2026-11-08",
+  )
+
+  assert.equal(
+    firstUnfundedRepaymentDate([
+      { kind: "disbursement", entryDate: "2026-11-10", principal: 50_000 },
+      { kind: "repayment", entryDate: "2026-11-10", principal: 0 },
+    ]),
+    null,
+  )
 })
 
 test("dbIssue maps M4 loan guard messages and keeps raw serialization errors masked", () => {
@@ -238,4 +261,31 @@ test("allows requires showFinancials for non-owner loans access while leaving ow
   }
 
   assert.equal(allows(baseAccess, "banking", "view"), true)
+
+  const noBankingAccess = {
+    ...baseAccess,
+    showFinancials: true,
+    grants: { loans: fullGrant },
+  }
+  const viewOnlyBankingAccess = {
+    ...baseAccess,
+    showFinancials: true,
+    grants: {
+      loans: fullGrant,
+      banking: { view: true, add: false, edit: false, delete: false },
+    },
+  }
+  const ownerNoBankingNoFinancials = {
+    ...baseAccess,
+    role: "owner",
+    isOwner: true,
+    showFinancials: false,
+    grants: { loans: fullGrant },
+  }
+
+  for (const action of ["view", "add", "edit", "delete"] as const) {
+    assert.equal(allows(noBankingAccess, "loans", action), false)
+    assert.equal(allows(viewOnlyBankingAccess, "loans", action), true)
+    assert.equal(allows(ownerNoBankingNoFinancials, "loans", action), true)
+  }
 })

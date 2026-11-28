@@ -69,7 +69,7 @@ export function PermissionMatrixEditor({
                       </span>
                     ) : module.key === "loans" ? (
                       <span className="text-label font-normal text-muted-foreground">
-                        Needs Show Financial Figures
+                        Needs Banking View And Show Financial Figures
                       </span>
                     ) : null}
                   </span>
