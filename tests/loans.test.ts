@@ -25,8 +25,13 @@ const {
   computeLoanSchedule,
   ENTRY_BEFORE_START_MESSAGE,
   estimatedEmiSplit,
+  findLenderNameMatch,
   firstUnfundedRepaymentDate,
   isIsoBefore,
+  LENDER_EXISTS_INACTIVE_MESSAGE,
+  LENDER_EXISTS_PICK_MESSAGE,
+  LENDER_NAME_TAKEN_INACTIVE_MESSAGE,
+  LENDER_NAME_TAKEN_MESSAGE,
   lenderNameKey,
   lenderSearchText,
   normalizeLenderName,
@@ -598,5 +603,72 @@ test("dbIssue and friendlyDbError map M5 lender constraints and raised errors", 
   assert.deepEqual(
     dbIssue({ code: "P0001", message: "Lender could not be found." }),
     { message: "Lender could not be found.", field: null },
+  )
+})
+
+test("findLenderNameMatch flags inactive matches and ignores the edited lender", () => {
+  const rows = [
+    { id: "lender-active", name: "BRAC Bank", is_active: true },
+    { id: "lender-inactive", name: "Saifur Rahman Jony", is_active: false },
+    { id: "lender-null", name: "City Bank", is_active: null },
+  ]
+
+  const activeMatch = findLenderNameMatch(rows, "  brac   BANK ")
+  assert.ok(activeMatch)
+  assert.deepEqual(activeMatch, { id: "lender-active", isActive: true })
+
+  const inactiveMatch = findLenderNameMatch(rows, "saifur rahman   jony")
+  assert.ok(inactiveMatch)
+  assert.deepEqual(inactiveMatch, { id: "lender-inactive", isActive: false })
+
+  assert.deepEqual(findLenderNameMatch(rows, "city bank"), {
+    id: "lender-null",
+    isActive: true,
+  })
+
+  assert.equal(
+    findLenderNameMatch(rows, "BRAC Bank", "lender-active"),
+    null,
+  )
+  assert.equal(
+    findLenderNameMatch(rows, "Saifur Rahman Jony", "lender-inactive"),
+    null,
+  )
+  assert.equal(findLenderNameMatch(rows, "   "), null)
+
+  assert.equal(
+    LENDER_EXISTS_PICK_MESSAGE,
+    "That lender already exists. Choose it from the list.",
+  )
+  assert.equal(
+    LENDER_EXISTS_INACTIVE_MESSAGE,
+    "That lender exists but is Inactive. Reactivate it in Lenders.",
+  )
+  assert.equal(
+    LENDER_NAME_TAKEN_MESSAGE,
+    "A lender with this name already exists.",
+  )
+  assert.equal(
+    LENDER_NAME_TAKEN_INACTIVE_MESSAGE,
+    "A lender with this name already exists but is Inactive. Set it to Active instead of adding a new one.",
+  )
+
+  assert.equal(
+    activeMatch.isActive
+      ? LENDER_EXISTS_PICK_MESSAGE
+      : LENDER_EXISTS_INACTIVE_MESSAGE,
+    "That lender already exists. Choose it from the list.",
+  )
+  assert.equal(
+    inactiveMatch.isActive
+      ? LENDER_EXISTS_PICK_MESSAGE
+      : LENDER_EXISTS_INACTIVE_MESSAGE,
+    "That lender exists but is Inactive. Reactivate it in Lenders.",
+  )
+  assert.equal(
+    inactiveMatch.isActive
+      ? LENDER_NAME_TAKEN_MESSAGE
+      : LENDER_NAME_TAKEN_INACTIVE_MESSAGE,
+    "A lender with this name already exists but is Inactive. Set it to Active instead of adding a new one.",
   )
 })

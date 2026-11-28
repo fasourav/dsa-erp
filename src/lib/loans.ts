@@ -360,6 +360,34 @@ export function lenderNameKey(value: string): string {
   return normalizeLenderName(value).toLowerCase()
 }
 
+export type LenderNameRow = {
+  id: string
+  name: string | null
+  is_active: boolean | null
+}
+
+/** Finds an existing lender with the same normalized name. Pass excludeId when editing. */
+export function findLenderNameMatch(
+  rows: readonly LenderNameRow[],
+  name: string,
+  excludeId?: string,
+): { id: string; isActive: boolean } | null {
+  const key = lenderNameKey(name)
+  if (!key) return null
+  const row = rows.find(
+    (item) => item.id !== excludeId && lenderNameKey(item.name ?? "") === key,
+  )
+  return row ? { id: row.id, isActive: row.is_active !== false } : null
+}
+
+export const LENDER_EXISTS_PICK_MESSAGE =
+  "That lender already exists. Choose it from the list."
+export const LENDER_EXISTS_INACTIVE_MESSAGE =
+  "That lender exists but is Inactive. Reactivate it in Lenders."
+export const LENDER_NAME_TAKEN_MESSAGE = "A lender with this name already exists."
+export const LENDER_NAME_TAKEN_INACTIVE_MESSAGE =
+  "A lender with this name already exists but is Inactive. Set it to Active instead of adding a new one."
+
 export function lenderStatusValue(isActive: boolean): "active" | "inactive" {
   return isActive ? "active" : "inactive"
 }

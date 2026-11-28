@@ -1,6 +1,6 @@
 {
   "name": "dsa-erp",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -22,7 +22,7 @@
     "exceljs": "^4.4.0",
     "fflate": "^0.8.3",
     "lucide-react": "^1.48.0",
-    "next": "16.4.3",
+    "next": "16.4.5",
     "pdf-lib": "^1.17.1",
     "puppeteer-core": "^25.16.0",
     "qrcode": "^1.5.4",
@@ -43,7 +43,7 @@
     "@types/react-dom": "^19",
     "chrome-launcher": "^1.2.2",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.5",
     "lighthouse": "^12.8.2",
     "tailwindcss": "^4",
     "typescript": "^5"

@@ -9,10 +9,12 @@ import { isUuid } from "@/lib/ids"
 import { overdraftMessage } from "@/lib/insufficient-balance"
 import {
   ENTRY_BEFORE_START_MESSAGE,
+  findLenderNameMatch,
   firstUnfundedRepaymentDate,
   isIsoBefore,
   isLoanType,
-  lenderNameKey,
+  LENDER_EXISTS_INACTIVE_MESSAGE,
+  LENDER_EXISTS_PICK_MESSAGE,
   normalizeLenderName,
   parseInterestRate,
   parseNonNegativeAmount,
@@ -323,20 +325,20 @@ async function saveLoan(
   let createdLenderId: string | null = null
 
   if (hasNewLender) {
-    const existingLenders = await supabase.from("lenders").select("id, name")
+    const existingLenders = await supabase
+      .from("lenders")
+      .select("id, name, is_active")
     if (existingLenders.error) {
       return { error: "Could not save this loan." }
     }
-    const wantedKey = lenderNameKey(newLenderName)
-    const duplicate = (existingLenders.data ?? []).some(
-      (row) => lenderNameKey(row.name ?? "") === wantedKey,
-    )
-    if (duplicate) {
+    const match = findLenderNameMatch(existingLenders.data ?? [], newLenderName)
+    if (match) {
       return {
         error: null,
         fieldErrors: {
-          newLenderName:
-            "That lender already exists. Choose it from the list.",
+          newLenderName: !match.isActive
+            ? LENDER_EXISTS_INACTIVE_MESSAGE
+            : LENDER_EXISTS_PICK_MESSAGE,
         },
       }
     }

@@ -6,8 +6,10 @@ import { getCurrentUser } from "@/lib/auth"
 import { dbIssue, friendlyDbError, type DbError } from "@/lib/db-errors"
 import { isUuid } from "@/lib/ids"
 import {
+  findLenderNameMatch,
   isLoanType,
-  lenderNameKey,
+  LENDER_NAME_TAKEN_INACTIVE_MESSAGE,
+  LENDER_NAME_TAKEN_MESSAGE,
   normalizeLenderName,
 } from "@/lib/loans"
 import { denyUnless } from "@/lib/permissions"
@@ -144,19 +146,21 @@ export async function addLender(
     return { error: "You must be signed in." }
   }
 
-  const existing = await supabase.from("lenders").select("id, name")
+  const existing = await supabase
+    .from("lenders")
+    .select("id, name, is_active")
   if (existing.error) {
     return { error: "Could not save this lender." }
   }
-  const wantedKey = lenderNameKey(name)
-  if (
-    (existing.data ?? []).some(
-      (row) => lenderNameKey(row.name ?? "") === wantedKey,
-    )
-  ) {
+  const match = findLenderNameMatch(existing.data ?? [], name)
+  if (match) {
     return {
       error: null,
-      fieldErrors: { name: "A lender with this name already exists." },
+      fieldErrors: {
+        name: match.isActive
+          ? LENDER_NAME_TAKEN_MESSAGE
+          : LENDER_NAME_TAKEN_INACTIVE_MESSAGE,
+      },
     }
   }
 
@@ -208,19 +212,21 @@ export async function updateLender(
     return { error: "You must be signed in." }
   }
 
-  const existing = await supabase.from("lenders").select("id, name")
+  const existing = await supabase
+    .from("lenders")
+    .select("id, name, is_active")
   if (existing.error) {
     return { error: "Could not save this lender." }
   }
-  const wantedKey = lenderNameKey(name)
-  if (
-    (existing.data ?? []).some(
-      (row) => row.id !== id && lenderNameKey(row.name ?? "") === wantedKey,
-    )
-  ) {
+  const match = findLenderNameMatch(existing.data ?? [], name, id)
+  if (match) {
     return {
       error: null,
-      fieldErrors: { name: "A lender with this name already exists." },
+      fieldErrors: {
+        name: match.isActive
+          ? LENDER_NAME_TAKEN_MESSAGE
+          : LENDER_NAME_TAKEN_INACTIVE_MESSAGE,
+      },
     }
   }
 
