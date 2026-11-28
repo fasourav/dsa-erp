@@ -44,6 +44,7 @@ export default async function LoansPage({
   return (
     <LoansView
       loans={data.loans}
+      lenders={data.lenderOptions}
       activeLoans={data.activeLoans}
       kpis={data.kpis}
       bankAccounts={data.bankAccounts}

@@ -130,6 +130,33 @@ const constraintMessages: Record<string, { message: string; field?: string }> = 
     message: "Choose a bank account.",
     field: "bankAccountId",
   },
+  lenders_name_ci: {
+    message: "A lender with this name already exists.",
+    field: "name",
+  },
+  lenders_name_check: {
+    message: "Enter a lender name (up to 120 characters).",
+    field: "name",
+  },
+  lenders_lender_type_check: {
+    message: "Choose a lender type.",
+    field: "lenderType",
+  },
+  lenders_contact_person_check: {
+    message: "Keep the contact person to 120 characters or fewer.",
+    field: "contactPerson",
+  },
+  lenders_phone_check: {
+    message: "Keep the phone number to 40 characters or fewer.",
+    field: "phone",
+  },
+  lenders_notes_check: {
+    message: "Keep notes to 1,000 characters or fewer.",
+    field: "notes",
+  },
+  loans_lender_id_fkey: {
+    message: "This lender has loans and can't be deleted. Set it to Inactive instead.",
+  },
   loans_lender_name_check: {
     message: "Enter a lender name (up to 120 characters).",
     field: "lenderName",
@@ -328,6 +355,8 @@ const raisedFields: Record<string, string> = {
   "The start date can't be later than an existing disbursement or repayment.": "startDate",
   "A repayment can't be dated before the loan money it repays was received.": "entryDate",
   "Choose an active bank account.": "bankAccountId",
+  "Choose an active lender.": "lenderId",
+  "Choose a lender.": "lenderId",
   "Start date can't be in the future.": "startDate",
   "Entry date can't be in the future.": "entryDate",
 }
@@ -335,6 +364,7 @@ const raisedFields: Record<string, string> = {
 const trustedRaisedMessages = new Set<string>([
   ...Object.keys(raisedFields),
   "Loan could not be found.",
+  "Lender could not be found.",
 ])
 
 function raisedMessage(error: DbError): string | null {

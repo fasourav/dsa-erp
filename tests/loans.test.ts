@@ -20,14 +20,20 @@ module.registerHooks({
 
 const {
   addMonthsIso,
+  buildLenderStatement,
   capStartDateMax,
   computeLoanSchedule,
   ENTRY_BEFORE_START_MESSAGE,
   estimatedEmiSplit,
   firstUnfundedRepaymentDate,
   isIsoBefore,
+  lenderNameKey,
+  lenderSearchText,
+  normalizeLenderName,
   REPAYMENT_BEFORE_FUNDS_MESSAGE,
+  sortLenders,
   START_AFTER_ENTRY_MESSAGE,
+  summarizeLenders,
 } = await import("../src/lib/loans.ts")
 
 const { dbIssue, friendlyDbError } = await import("../src/lib/db-errors.ts")
@@ -288,4 +294,309 @@ test("allows requires showFinancials for non-owner loans access while leaving ow
     assert.equal(allows(viewOnlyBankingAccess, "loans", action), true)
     assert.equal(allows(ownerNoBankingNoFinancials, "loans", action), true)
   }
+})
+
+test("normalizeLenderName and lenderNameKey collapse extra spaces and compare case-insensitively", () => {
+  assert.equal(normalizeLenderName("  BRAC   Bank "), "BRAC Bank")
+  assert.equal(lenderNameKey("  BRAC   Bank "), "brac bank")
+  assert.equal(lenderNameKey("brac bank"), lenderNameKey("BRAC  BANK"))
+})
+
+test("summarizeLenders aggregates per-lender loan counts and balances and zeroes lenders with no loans", () => {
+  const summarized = summarizeLenders(
+    [
+      {
+        id: "lender-1",
+        name: "BRAC Bank",
+        lenderType: "bank",
+        contactPerson: "Rahim Uddin",
+        phone: "01711-000000",
+        notes: "",
+        isActive: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+        createdByName: "Owner",
+      },
+      {
+        id: "lender-2",
+        name: "Saifur Rahman Jony",
+        lenderType: "personal",
+        contactPerson: "",
+        phone: "",
+        notes: "Old lender",
+        isActive: false,
+        createdAt: "2026-01-02T00:00:00Z",
+        updatedAt: "2026-01-02T00:00:00Z",
+        createdByName: "Owner",
+      },
+    ],
+    [
+      {
+        lenderId: "lender-1",
+        status: "active",
+        disbursed: 100_000,
+        principalRepaid: 30_000,
+        interestPaid: 4_500,
+        outstanding: 70_000,
+      },
+      {
+        lenderId: "lender-1",
+        status: "closed",
+        disbursed: 50_000,
+        principalRepaid: 50_000,
+        interestPaid: 2_500,
+        outstanding: 0,
+      },
+    ],
+  )
+
+  assert.equal(summarized.length, 2)
+  assert.deepEqual(
+    {
+      loanCount: summarized[0]?.loanCount,
+      activeLoanCount: summarized[0]?.activeLoanCount,
+      borrowed: summarized[0]?.borrowed,
+      principalRepaid: summarized[0]?.principalRepaid,
+      interestPaid: summarized[0]?.interestPaid,
+      outstanding: summarized[0]?.outstanding,
+    },
+    {
+      loanCount: 2,
+      activeLoanCount: 1,
+      borrowed: 150_000,
+      principalRepaid: 80_000,
+      interestPaid: 7_000,
+      outstanding: 70_000,
+    },
+  )
+  assert.deepEqual(
+    {
+      loanCount: summarized[1]?.loanCount,
+      activeLoanCount: summarized[1]?.activeLoanCount,
+      borrowed: summarized[1]?.borrowed,
+      principalRepaid: summarized[1]?.principalRepaid,
+      interestPaid: summarized[1]?.interestPaid,
+      outstanding: summarized[1]?.outstanding,
+    },
+    {
+      loanCount: 0,
+      activeLoanCount: 0,
+      borrowed: 0,
+      principalRepaid: 0,
+      interestPaid: 0,
+      outstanding: 0,
+    },
+  )
+})
+
+test("buildLenderStatement orders entries oldest first with disbursements before same-day repayments and tracks running outstanding", () => {
+  const statement = buildLenderStatement(
+    [
+      { id: "loan-a", reference: "LN-001" },
+      { id: "loan-b", reference: "" },
+    ],
+    new Map([
+      [
+        "loan-a",
+        [
+          {
+            id: "entry-3",
+            loanId: "loan-a",
+            kind: "repayment" as const,
+            entryDate: "2026-03-10",
+            bankAccountId: "bank-1",
+            bankAccountName: "Operating",
+            principalAmount: 30_000,
+            interestAmount: 2_000,
+            amount: 32_000,
+            paymentMethod: "Bank Transfer",
+            notes: "First installment",
+            createdAt: "2026-03-10T08:00:00Z",
+            updatedAt: "2026-03-10T08:00:00Z",
+            createdByName: "Owner",
+          },
+          {
+            id: "entry-1",
+            loanId: "loan-a",
+            kind: "disbursement" as const,
+            entryDate: "2026-02-01",
+            bankAccountId: "bank-1",
+            bankAccountName: "Operating",
+            principalAmount: 100_000,
+            interestAmount: 0,
+            amount: 100_000,
+            paymentMethod: "Bank Transfer",
+            notes: "",
+            createdAt: "2026-02-01T10:00:00Z",
+            updatedAt: "2026-02-01T10:00:00Z",
+            createdByName: "Owner",
+          },
+        ],
+      ],
+      [
+        "loan-b",
+        [
+          {
+            id: "entry-2",
+            loanId: "loan-b",
+            kind: "disbursement" as const,
+            entryDate: "2026-03-10",
+            bankAccountId: "bank-1",
+            bankAccountName: "Operating",
+            principalAmount: 50_000,
+            interestAmount: 0,
+            amount: 50_000,
+            paymentMethod: "Cheque",
+            notes: "Second loan",
+            createdAt: "2026-03-10T12:00:00Z",
+            updatedAt: "2026-03-10T12:00:00Z",
+            createdByName: "Owner",
+          },
+        ],
+      ],
+    ]),
+  )
+
+  assert.deepEqual(
+    statement.map((line) => ({
+      entryId: line.entryId,
+      loanLabel: line.loanLabel,
+      kind: line.kind,
+      outstandingAfter: line.outstandingAfter,
+    })),
+    [
+      {
+        entryId: "entry-1",
+        loanLabel: "LN-001",
+        kind: "disbursement",
+        outstandingAfter: 100_000,
+      },
+      {
+        entryId: "entry-2",
+        loanLabel: "",
+        kind: "disbursement",
+        outstandingAfter: 150_000,
+      },
+      {
+        entryId: "entry-3",
+        loanLabel: "LN-001",
+        kind: "repayment",
+        outstandingAfter: 120_000,
+      },
+    ],
+  )
+})
+
+test("sortLenders and lenderSearchText sort and match lender attributes", () => {
+  const rows = summarizeLenders(
+    [
+      {
+        id: "l-b",
+        name: "City Bank",
+        lenderType: "bank",
+        contactPerson: "Nadia Karim",
+        phone: "01819-111222",
+        notes: "",
+        isActive: true,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+        createdByName: "Owner",
+      },
+      {
+        id: "l-a",
+        name: "Apex Director",
+        lenderType: "director",
+        contactPerson: "",
+        phone: "",
+        notes: "Retired facility",
+        isActive: false,
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+        createdByName: "Owner",
+      },
+    ],
+    [
+      {
+        lenderId: "l-b",
+        status: "active",
+        disbursed: 20_000,
+        principalRepaid: 0,
+        interestPaid: 0,
+        outstanding: 20_000,
+      },
+      {
+        lenderId: "l-a",
+        status: "active",
+        disbursed: 90_000,
+        principalRepaid: 10_000,
+        interestPaid: 0,
+        outstanding: 80_000,
+      },
+    ],
+  )
+
+  assert.deepEqual(
+    sortLenders(rows, { key: "name", direction: "asc" }).map((r) => r.id),
+    ["l-a", "l-b"],
+  )
+  assert.deepEqual(
+    sortLenders(rows, { key: "name", direction: "desc" }).map((r) => r.id),
+    ["l-b", "l-a"],
+  )
+  assert.deepEqual(
+    sortLenders(rows, { key: "outstanding", direction: "desc" }).map(
+      (r) => r.id,
+    ),
+    ["l-a", "l-b"],
+  )
+
+  const cityText = lenderSearchText(rows[0]!).toLowerCase()
+  const apexText = lenderSearchText(rows[1]!).toLowerCase()
+  assert.equal(cityText.includes("city bank"), true)
+  assert.equal(cityText.includes("nadia karim"), true)
+  assert.equal(apexText.includes("inactive"), true)
+})
+
+test("dbIssue and friendlyDbError map M5 lender constraints and raised errors", () => {
+  const fkError = {
+    code: "23503",
+    message:
+      'update or delete on table "lenders" violates foreign key constraint "loans_lender_id_fkey" on table "loans"',
+  }
+  assert.deepEqual(dbIssue(fkError), {
+    message:
+      "This lender has loans and can't be deleted. Set it to Inactive instead.",
+    field: null,
+  })
+  assert.equal(
+    friendlyDbError(fkError, "Could not delete this lender."),
+    "This lender has loans and can't be deleted. Set it to Inactive instead.",
+  )
+
+  const uniqueError = {
+    code: "23505",
+    message:
+      'duplicate key value violates unique constraint "lenders_name_ci"',
+  }
+  assert.deepEqual(dbIssue(uniqueError), {
+    message: "A lender with this name already exists.",
+    field: "name",
+  })
+  assert.equal(
+    friendlyDbError(uniqueError, "Could not save this lender."),
+    "A lender with this name already exists.",
+  )
+
+  assert.deepEqual(
+    dbIssue({ code: "P0001", message: "Choose an active lender." }),
+    { message: "Choose an active lender.", field: "lenderId" },
+  )
+  assert.deepEqual(
+    dbIssue({ code: "P0001", message: "Choose a lender." }),
+    { message: "Choose a lender.", field: "lenderId" },
+  )
+  assert.deepEqual(
+    dbIssue({ code: "P0001", message: "Lender could not be found." }),
+    { message: "Lender could not be found.", field: null },
+  )
 })

@@ -1,21 +1,32 @@
 import { filterRows } from "@/lib/list-filter"
 import type { BankAccountChoice } from "@/lib/bank-account"
 import { fetchAllPages } from "@/lib/fetch-pages"
-import { toNumber } from "@/lib/format"
+import { compareText, toNumber } from "@/lib/format"
 import { isUuid } from "@/lib/ids"
 import { paginateRows, type SortState } from "@/lib/list-paging"
 import {
+  buildLenderStatement,
+  defaultLenderSort,
+  defaultLoanEntrySort,
   defaultLoanSort,
   earliestIsoDate,
   isLoanEntryKind,
   isLoanStatus,
   isLoanType,
+  lenderSearchText,
   loanSearchText,
+  normalizeLenderName,
   roundMoney,
+  sortLenders,
   sortLoanEntries,
   sortLoans,
-  defaultLoanEntrySort,
+  summarizeLenders,
   type ActiveLoanOption,
+  type LenderColumnId,
+  type LenderOption,
+  type LenderRow,
+  type LenderSeed,
+  type LenderStatementLine,
   type LoanColumnId,
   type LoanEntryRow,
   type LoanRow,
@@ -27,6 +38,15 @@ import { businessTodayIsoDate, dateInputValue } from "@/lib/project-validation"
 import { createClient } from "@/lib/supabase/server"
 import { mergeCategorySuggestions } from "@/lib/vendor-summary"
 
+export type LendersListTotals = {
+  activeLenders: number
+  inactiveLenders: number
+  borrowed: number
+  principalRepaid: number
+  interestPaid: number
+  outstanding: number
+}
+
 function emptyKpis(fiscalYear: number): LoansListKpis {
   return {
     outstanding: 0,
@@ -35,6 +55,17 @@ function emptyKpis(fiscalYear: number): LoansListKpis {
     fiscalYear,
     principalRepaidYtd: 0,
     interestPaidYtd: 0,
+  }
+}
+
+function emptyLendersTotals(): LendersListTotals {
+  return {
+    activeLenders: 0,
+    inactiveLenders: 0,
+    borrowed: 0,
+    principalRepaid: 0,
+    interestPaid: 0,
+    outstanding: 0,
   }
 }
 
@@ -70,68 +101,87 @@ export async function getDashboardLoansSummary(): Promise<LoansSummaryTile | nul
 
 async function loadLoansDataset() {
   const supabase = await createClient()
-  const [loanRows, balanceRows, entryRows, bankAccountRows, methodRows, profileRows] =
-    await Promise.all([
-      fetchAllPages(
-        (from, to) =>
-          supabase
-            .from("loans")
-            .select(
-              "id, lender_name, loan_type, reference, principal, start_date, interest_rate, term_months, status, notes, created_at, updated_at, created_by",
-            )
-            .order("start_date", { ascending: false })
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to),
-        "Loan list is larger than expected.",
-      ),
-      fetchAllPages(
-        (from, to) =>
-          supabase
-            .from("loan_balances")
-            .select(
-              "loan_id, disbursed, principal_repaid, interest_paid, outstanding, last_repayment_on",
-            )
-            .order("loan_id", { ascending: true })
-            .range(from, to),
-        "Loan balances list is larger than expected.",
-      ),
-      fetchAllPages(
-        (from, to) =>
-          supabase
-            .from("loan_entries")
-            .select(
-              "id, loan_id, kind, entry_date, bank_account_id, principal_amount, interest_amount, amount, payment_method, notes, created_at, updated_at, created_by",
-            )
-            .order("entry_date", { ascending: false })
-            .order("created_at", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, to),
-        "Loan entries list is larger than expected.",
-      ),
-      fetchAllPages(
-        (from, to) =>
-          supabase
-            .from("bank_accounts_readable")
-            .select("id, name, bank_name, is_active, sort_order")
-            .order("sort_order", { ascending: true })
-            .order("created_at", { ascending: true })
-            .order("id", { ascending: true })
-            .range(from, to),
-        "Bank account list is larger than expected.",
-      ),
-      fetchAllPages(
-        (from, to) =>
-          supabase
-            .from("payment_methods")
-            .select("name, sort_order")
-            .order("sort_order", { ascending: true })
-            .order("name", { ascending: true })
-            .range(from, to),
-        "Payment method list is larger than expected.",
-      ),
-      supabase.from("profiles").select("id, display_name, email"),
-    ])
+  const [
+    loanRows,
+    balanceRows,
+    entryRows,
+    bankAccountRows,
+    methodRows,
+    profileRows,
+    lenderRows,
+  ] = await Promise.all([
+    fetchAllPages(
+      (from, to) =>
+        supabase
+          .from("loans")
+          .select(
+            "id, lender_id, lender_name, loan_type, reference, principal, start_date, interest_rate, term_months, status, notes, created_at, updated_at, created_by",
+          )
+          .order("start_date", { ascending: false })
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      "Loan list is larger than expected.",
+    ),
+    fetchAllPages(
+      (from, to) =>
+        supabase
+          .from("loan_balances")
+          .select(
+            "loan_id, disbursed, principal_repaid, interest_paid, outstanding, last_repayment_on",
+          )
+          .order("loan_id", { ascending: true })
+          .range(from, to),
+      "Loan balances list is larger than expected.",
+    ),
+    fetchAllPages(
+      (from, to) =>
+        supabase
+          .from("loan_entries")
+          .select(
+            "id, loan_id, kind, entry_date, bank_account_id, principal_amount, interest_amount, amount, payment_method, notes, created_at, updated_at, created_by",
+          )
+          .order("entry_date", { ascending: false })
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      "Loan entries list is larger than expected.",
+    ),
+    fetchAllPages(
+      (from, to) =>
+        supabase
+          .from("bank_accounts_readable")
+          .select("id, name, bank_name, is_active, sort_order")
+          .order("sort_order", { ascending: true })
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "Bank account list is larger than expected.",
+    ),
+    fetchAllPages(
+      (from, to) =>
+        supabase
+          .from("payment_methods")
+          .select("name, sort_order")
+          .order("sort_order", { ascending: true })
+          .order("name", { ascending: true })
+          .range(from, to),
+      "Payment method list is larger than expected.",
+    ),
+    supabase.from("profiles").select("id, display_name, email"),
+    fetchAllPages(
+      (from, to) =>
+        supabase
+          .from("lenders")
+          .select(
+            "id, name, lender_type, contact_person, phone, notes, is_active, created_at, updated_at, created_by",
+          )
+          .order("name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      "Lender list is larger than expected.",
+    ),
+  ])
 
   const profileNames = new Map<string, string>()
   for (const row of profileRows.data ?? []) {
@@ -142,6 +192,29 @@ async function loadLoansDataset() {
       )
     }
   }
+
+  const lenderSeeds: LenderSeed[] = lenderRows.flatMap((row) => {
+    if (!row.id || !isLoanType(row.lender_type)) return []
+    return [
+      {
+        id: row.id,
+        name: normalizeLenderName(row.name ?? ""),
+        lenderType: row.lender_type,
+        contactPerson: row.contact_person?.trim() ?? "",
+        phone: row.phone?.trim() ?? "",
+        notes: row.notes ?? "",
+        isActive: row.is_active ?? true,
+        createdAt: row.created_at ?? "",
+        updatedAt: row.updated_at ?? "",
+        createdByName: row.created_by
+          ? profileNames.get(row.created_by) ?? "User"
+          : "User",
+      },
+    ]
+  })
+  const lenderNamesById = new Map(
+    lenderSeeds.map((lender) => [lender.id, lender.name]),
+  )
 
   const bankAccounts: BankAccountChoice[] = bankAccountRows.flatMap((row) => {
     if (!row.id) return []
@@ -227,7 +300,9 @@ async function loadLoansDataset() {
     return [
       {
         id: row.id,
-        lenderName: row.lender_name.trim(),
+        lenderId: row.lender_id,
+        lenderName:
+          lenderNamesById.get(row.lender_id) ?? row.lender_name.trim(),
         loanType: row.loan_type,
         reference: row.reference?.trim() ?? "",
         principal: toNumber(row.principal),
@@ -252,6 +327,16 @@ async function loadLoansDataset() {
       },
     ]
   })
+
+  const lenders: LenderRow[] = summarizeLenders(lenderSeeds, loans)
+  const lenderOptions: LenderOption[] = [...lenders]
+    .sort((a, b) => compareText(a.name, b.name) || a.id.localeCompare(b.id))
+    .map((lender) => ({
+      id: lender.id,
+      name: lender.name,
+      lenderType: lender.lenderType,
+      isActive: lender.isActive,
+    }))
 
   const activeLoans: ActiveLoanOption[] = loans
     .filter((loan) => loan.status === "active")
@@ -287,6 +372,8 @@ async function loadLoansDataset() {
 
   return {
     loans,
+    lenders,
+    lenderOptions,
     activeLoans,
     entriesByLoan,
     kpis,
@@ -302,6 +389,7 @@ export async function getLoansPage(options: {
   sort?: SortState<LoanColumnId>
 } = {}): Promise<{
   loans: LoanRow[]
+  lenderOptions: LenderOption[]
   activeLoans: ActiveLoanOption[]
   kpis: LoansListKpis
   bankAccounts: BankAccountChoice[]
@@ -324,6 +412,7 @@ export async function getLoansPage(options: {
 
     return {
       loans: paged.rows,
+      lenderOptions: data.lenderOptions,
       activeLoans: data.activeLoans,
       kpis: data.kpis,
       bankAccounts: data.bankAccounts,
@@ -337,6 +426,7 @@ export async function getLoansPage(options: {
     console.error("[loans] Could not load loans.", error)
     return {
       loans: [],
+      lenderOptions: [],
       activeLoans: [],
       kpis: emptyKpis(fiscalYear),
       bankAccounts: [],
@@ -371,6 +461,7 @@ export async function getAllLoansForExport(options: {
 export async function getLoanDetail(loanId: string): Promise<{
   loan: LoanRow | null
   entries: LoanEntryRow[]
+  lenderOptions: LenderOption[]
   activeLoans: ActiveLoanOption[]
   bankAccounts: BankAccountChoice[]
   paymentMethods: string[]
@@ -380,6 +471,7 @@ export async function getLoanDetail(loanId: string): Promise<{
     return {
       loan: null,
       entries: [],
+      lenderOptions: [],
       activeLoans: [],
       bankAccounts: [],
       paymentMethods: [],
@@ -394,6 +486,7 @@ export async function getLoanDetail(loanId: string): Promise<{
       return {
         loan: null,
         entries: [],
+        lenderOptions: data.lenderOptions,
         activeLoans: data.activeLoans,
         bankAccounts: data.bankAccounts,
         paymentMethods: data.paymentMethods,
@@ -409,6 +502,7 @@ export async function getLoanDetail(loanId: string): Promise<{
     return {
       loan,
       entries,
+      lenderOptions: data.lenderOptions,
       activeLoans: data.activeLoans,
       bankAccounts: data.bankAccounts,
       paymentMethods: data.paymentMethods,
@@ -418,10 +512,123 @@ export async function getLoanDetail(loanId: string): Promise<{
     return {
       loan: null,
       entries: [],
+      lenderOptions: [],
       activeLoans: [],
       bankAccounts: [],
       paymentMethods: [],
       error: "Could not load this loan.",
+    }
+  }
+}
+
+export async function getLendersPage(options: {
+  q?: string
+  sort?: SortState<LenderColumnId>
+} = {}): Promise<{
+  lenders: LenderRow[]
+  totals: LendersListTotals
+  error: string | null
+}> {
+  const sort = options.sort ?? defaultLenderSort
+
+  try {
+    const data = await loadLoansDataset()
+    const sorted = sortLenders(data.lenders, sort)
+    const filtered = filterRows(sorted, options.q ?? "", lenderSearchText)
+
+    const totals: LendersListTotals = {
+      activeLenders: data.lenders.filter((lender) => lender.isActive).length,
+      inactiveLenders: data.lenders.filter((lender) => !lender.isActive).length,
+      borrowed: roundMoney(
+        data.lenders.reduce((sum, lender) => sum + lender.borrowed, 0),
+      ),
+      principalRepaid: roundMoney(
+        data.lenders.reduce((sum, lender) => sum + lender.principalRepaid, 0),
+      ),
+      interestPaid: roundMoney(
+        data.lenders.reduce((sum, lender) => sum + lender.interestPaid, 0),
+      ),
+      outstanding: roundMoney(
+        data.lenders.reduce((sum, lender) => sum + lender.outstanding, 0),
+      ),
+    }
+
+    return {
+      lenders: filtered,
+      totals,
+      error: null,
+    }
+  } catch (error) {
+    console.error("[loans] Could not load lenders.", error)
+    return {
+      lenders: [],
+      totals: emptyLendersTotals(),
+      error: "Could not load lenders.",
+    }
+  }
+}
+
+export async function getLenderDetail(lenderId: string): Promise<{
+  lender: LenderRow | null
+  loans: LoanRow[]
+  statement: LenderStatementLine[]
+  lenderOptions: LenderOption[]
+  bankAccounts: BankAccountChoice[]
+  paymentMethods: string[]
+  error: string | null
+}> {
+  if (!isUuid(lenderId)) {
+    return {
+      lender: null,
+      loans: [],
+      statement: [],
+      lenderOptions: [],
+      bankAccounts: [],
+      paymentMethods: [],
+      error: "That lender could not be found.",
+    }
+  }
+
+  try {
+    const data = await loadLoansDataset()
+    const lender = data.lenders.find((item) => item.id === lenderId) ?? null
+    if (!lender) {
+      return {
+        lender: null,
+        loans: [],
+        statement: [],
+        lenderOptions: data.lenderOptions,
+        bankAccounts: data.bankAccounts,
+        paymentMethods: data.paymentMethods,
+        error: "That lender could not be found.",
+      }
+    }
+
+    const loans = sortLoans(
+      data.loans.filter((loan) => loan.lenderId === lender.id),
+      defaultLoanSort,
+    )
+    const statement = buildLenderStatement(loans, data.entriesByLoan)
+
+    return {
+      lender,
+      loans,
+      statement,
+      lenderOptions: data.lenderOptions,
+      bankAccounts: data.bankAccounts,
+      paymentMethods: data.paymentMethods,
+      error: null,
+    }
+  } catch (error) {
+    console.error("[loans] Could not load this lender.", error)
+    return {
+      lender: null,
+      loans: [],
+      statement: [],
+      lenderOptions: [],
+      bankAccounts: [],
+      paymentMethods: [],
+      error: "Could not load this lender.",
     }
   }
 }

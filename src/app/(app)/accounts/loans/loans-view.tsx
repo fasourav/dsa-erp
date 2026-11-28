@@ -42,6 +42,7 @@ import {
   loanColumns,
   loanTypeLabel,
   type ActiveLoanOption,
+  type LenderOption,
   type LoanColumnId,
   type LoanRow,
   type LoansListKpis,
@@ -59,6 +60,7 @@ import { useUrlSearch } from "@/lib/use-url-search"
 
 export function LoansView({
   loans,
+  lenders,
   activeLoans,
   kpis,
   bankAccounts,
@@ -72,6 +74,7 @@ export function LoansView({
   pager,
 }: {
   loans: LoanRow[]
+  lenders: LenderOption[]
   activeLoans: ActiveLoanOption[]
   kpis: LoansListKpis
   bankAccounts: BankAccountChoice[]
@@ -185,6 +188,14 @@ export function LoansView({
                 })
               }
             />
+            <Button
+              variant="outline"
+              className="pointer-coarse:h-11"
+              nativeButton={false}
+              render={<Link href="/accounts/loans/lenders" prefetch={false} />}
+            >
+              Lenders
+            </Button>
             {canAdd ? (
               <Button
                 type="button"
@@ -467,6 +478,7 @@ export function LoansView({
         open={loanDialogOpen}
         onOpenChange={setLoanDialogOpen}
         loan={editingLoan}
+        lenders={lenders}
         bankAccounts={bankAccounts}
         paymentMethods={paymentMethods}
       />

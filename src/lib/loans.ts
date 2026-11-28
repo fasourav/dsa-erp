@@ -45,6 +45,7 @@ export function loanEntryKindLabel(kind: LoanEntryKind): string {
 
 export type LoanRow = {
   id: string
+  lenderId: string
   lenderName: string
   loanType: LoanType
   reference: string
@@ -64,6 +65,56 @@ export type LoanRow = {
   lastRepaymentOn: string
   entryCount: number
   earliestEntryDate: string
+}
+
+export type LenderRow = {
+  id: string
+  name: string
+  lenderType: LoanType
+  contactPerson: string
+  phone: string
+  notes: string
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+  createdByName: string
+  loanCount: number
+  activeLoanCount: number
+  borrowed: number
+  principalRepaid: number
+  interestPaid: number
+  outstanding: number
+}
+
+export type LenderSeed = Omit<
+  LenderRow,
+  | "loanCount"
+  | "activeLoanCount"
+  | "borrowed"
+  | "principalRepaid"
+  | "interestPaid"
+  | "outstanding"
+>
+
+export type LenderOption = {
+  id: string
+  name: string
+  lenderType: LoanType
+  isActive: boolean
+}
+
+export type LenderStatementLine = {
+  entryId: string
+  loanId: string
+  loanLabel: string
+  entryDate: string
+  kind: LoanEntryKind
+  bankAccountName: string
+  principalAmount: number
+  interestAmount: number
+  amount: number
+  notes: string
+  outstandingAfter: number
 }
 
 export type ActiveLoanOption = {
@@ -299,6 +350,240 @@ export function loanSearchText(row: LoanRow): string {
   ]
     .filter(Boolean)
     .join(" ")
+}
+
+export function normalizeLenderName(value: string): string {
+  return value.trim().replace(/\s+/g, " ")
+}
+
+export function lenderNameKey(value: string): string {
+  return normalizeLenderName(value).toLowerCase()
+}
+
+export function lenderStatusValue(isActive: boolean): "active" | "inactive" {
+  return isActive ? "active" : "inactive"
+}
+
+export type LenderColumnId =
+  | "name"
+  | "lenderType"
+  | "loanCount"
+  | "borrowed"
+  | "principalRepaid"
+  | "interestPaid"
+  | "outstanding"
+  | "status"
+
+export const sortableLenderColumns = [
+  "name",
+  "lenderType",
+  "loanCount",
+  "borrowed",
+  "principalRepaid",
+  "interestPaid",
+  "outstanding",
+  "status",
+] as const
+
+export const defaultLenderSort: SortState<LenderColumnId> = {
+  key: "name",
+  direction: "asc",
+}
+
+export const lenderColumns: readonly ListColumn<LenderColumnId>[] = [
+  { id: "name", label: "Lender", align: "left", locked: true },
+  { id: "lenderType", label: "Type", align: "left", locked: false },
+  { id: "loanCount", label: "Loans", align: "right", locked: false },
+  { id: "borrowed", label: "Borrowed", align: "right", locked: false },
+  { id: "principalRepaid", label: "Repaid", align: "right", locked: false },
+  { id: "interestPaid", label: "Interest Paid", align: "right", locked: false },
+  { id: "outstanding", label: "Still Owed", align: "right", locked: true },
+  { id: "status", label: "Status", align: "left", locked: false },
+]
+
+export function sortLenders(
+  rows: readonly LenderRow[],
+  sort: SortState<LenderColumnId>,
+): LenderRow[] {
+  const dir = sort.direction === "asc" ? 1 : -1
+  return [...rows].sort((left, right) => {
+    const primary = compareLenders(left, right, sort.key) * dir
+    if (primary !== 0) return primary
+    const byName = compareText(left.name, right.name)
+    if (byName !== 0) return byName
+    return left.id.localeCompare(right.id)
+  })
+}
+
+function compareLenders(
+  left: LenderRow,
+  right: LenderRow,
+  key: LenderColumnId,
+): number {
+  switch (key) {
+    case "name":
+      return compareText(left.name, right.name)
+    case "lenderType":
+      return compareText(
+        loanTypeLabel(left.lenderType),
+        loanTypeLabel(right.lenderType),
+      )
+    case "loanCount":
+      return left.loanCount - right.loanCount
+    case "borrowed":
+      return left.borrowed - right.borrowed
+    case "principalRepaid":
+      return left.principalRepaid - right.principalRepaid
+    case "interestPaid":
+      return left.interestPaid - right.interestPaid
+    case "outstanding":
+      return left.outstanding - right.outstanding
+    case "status":
+      return compareText(
+        lenderStatusValue(left.isActive),
+        lenderStatusValue(right.isActive),
+      )
+  }
+}
+
+export function lenderSearchText(row: LenderRow): string {
+  return [
+    row.name,
+    row.contactPerson,
+    row.phone,
+    loanTypeLabel(row.lenderType),
+    row.lenderType,
+    lenderStatusValue(row.isActive),
+    row.notes,
+  ]
+    .filter(Boolean)
+    .join(" ")
+}
+
+export function summarizeLenders(
+  lenders: readonly LenderSeed[],
+  loans: readonly Pick<
+    LoanRow,
+    | "lenderId"
+    | "status"
+    | "disbursed"
+    | "principalRepaid"
+    | "interestPaid"
+    | "outstanding"
+  >[],
+): LenderRow[] {
+  const byLender = new Map<
+    string,
+    {
+      loanCount: number
+      activeLoanCount: number
+      borrowed: number
+      principalRepaid: number
+      interestPaid: number
+      outstanding: number
+    }
+  >()
+
+  for (const loan of loans) {
+    const agg = byLender.get(loan.lenderId) ?? {
+      loanCount: 0,
+      activeLoanCount: 0,
+      borrowed: 0,
+      principalRepaid: 0,
+      interestPaid: 0,
+      outstanding: 0,
+    }
+    agg.loanCount += 1
+    if (loan.status === "active") {
+      agg.activeLoanCount += 1
+    }
+    agg.borrowed += loan.disbursed
+    agg.principalRepaid += loan.principalRepaid
+    agg.interestPaid += loan.interestPaid
+    agg.outstanding += loan.outstanding
+    byLender.set(loan.lenderId, agg)
+  }
+
+  return lenders.map((lender) => {
+    const agg = byLender.get(lender.id)
+    return {
+      id: lender.id,
+      name: lender.name,
+      lenderType: lender.lenderType,
+      contactPerson: lender.contactPerson,
+      phone: lender.phone,
+      notes: lender.notes,
+      isActive: lender.isActive,
+      createdAt: lender.createdAt,
+      updatedAt: lender.updatedAt,
+      createdByName: lender.createdByName,
+      loanCount: agg?.loanCount ?? 0,
+      activeLoanCount: agg?.activeLoanCount ?? 0,
+      borrowed: roundMoney(agg?.borrowed ?? 0),
+      principalRepaid: roundMoney(agg?.principalRepaid ?? 0),
+      interestPaid: roundMoney(agg?.interestPaid ?? 0),
+      outstanding: roundMoney(agg?.outstanding ?? 0),
+    }
+  })
+}
+
+function isEntryMap(
+  value:
+    | ReadonlyMap<string, readonly LoanEntryRow[]>
+    | Record<string, readonly LoanEntryRow[]>,
+): value is ReadonlyMap<string, readonly LoanEntryRow[]> {
+  return value instanceof Map
+}
+
+export function buildLenderStatement(
+  loans: readonly Pick<LoanRow, "id" | "reference">[],
+  entriesByLoan:
+    | ReadonlyMap<string, readonly LoanEntryRow[]>
+    | Record<string, readonly LoanEntryRow[]>,
+): LenderStatementLine[] {
+  const collected: Array<{ entry: LoanEntryRow; loanLabel: string }> = []
+  for (const loan of loans) {
+    const entries = isEntryMap(entriesByLoan)
+      ? (entriesByLoan.get(loan.id) ?? [])
+      : (entriesByLoan[loan.id] ?? [])
+    const loanLabel = loan.reference.trim()
+    for (const entry of entries) {
+      collected.push({ entry, loanLabel })
+    }
+  }
+
+  collected.sort((left, right) => {
+    const byDate = left.entry.entryDate.localeCompare(right.entry.entryDate)
+    if (byDate !== 0) return byDate
+    const leftKind = left.entry.kind === "disbursement" ? 0 : 1
+    const rightKind = right.entry.kind === "disbursement" ? 0 : 1
+    if (leftKind !== rightKind) return leftKind - rightKind
+    const byCreated = left.entry.createdAt.localeCompare(right.entry.createdAt)
+    if (byCreated !== 0) return byCreated
+    return left.entry.id.localeCompare(right.entry.id)
+  })
+
+  let running = 0
+  return collected.map(({ entry, loanLabel }) => {
+    if (entry.kind === "disbursement") {
+      running = roundMoney(running + entry.principalAmount)
+    } else {
+      running = roundMoney(running - entry.principalAmount)
+    }
+    return {
+      entryId: entry.id,
+      loanId: entry.loanId,
+      loanLabel,
+      entryDate: entry.entryDate,
+      kind: entry.kind,
+      bankAccountName: entry.bankAccountName,
+      principalAmount: entry.principalAmount,
+      interestAmount: entry.interestAmount,
+      amount: entry.amount,
+      notes: entry.notes,
+      outstandingAfter: running,
+    }
+  })
 }
 
 export const ENTRY_BEFORE_START_MESSAGE =

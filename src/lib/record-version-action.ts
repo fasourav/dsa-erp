@@ -13,6 +13,7 @@ const versionedTables = [
   "operational_expenses",
   "employees",
   "assets",
+  "lenders",
   "loans",
   "loan_entries",
 ] as const
