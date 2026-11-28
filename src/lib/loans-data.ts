@@ -1,4 +1,4 @@
-import { filterRows } from "@/components/list-search"
+import { filterRows } from "@/lib/list-filter"
 import type { BankAccountChoice } from "@/lib/bank-account"
 import { fetchAllPages } from "@/lib/fetch-pages"
 import { toNumber } from "@/lib/format"
@@ -333,7 +333,8 @@ export async function getLoansPage(options: {
       pageCount: paged.pageCount,
       error: null,
     }
-  } catch {
+  } catch (error) {
+    console.error("[loans] Could not load loans.", error)
     return {
       loans: [],
       activeLoans: [],
@@ -361,7 +362,8 @@ export async function getAllLoansForExport(options: {
     const sorted = sortLoans(data.loans, sort)
     const filtered = filterRows(sorted, options.q ?? "", loanSearchText)
     return { loans: filtered, error: null }
-  } catch {
+  } catch (error) {
+    console.error("[loans] Could not export loans.", error)
     return { loans: [], error: "Could not export loans." }
   }
 }
