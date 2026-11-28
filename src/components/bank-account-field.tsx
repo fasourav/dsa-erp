@@ -13,6 +13,7 @@ import type { BankAccountChoice } from "@/lib/bank-account"
 
 export function BankAccountField({
   idPrefix,
+  label = "Bank Account",
   accounts,
   accountId,
   onAccountIdChange,
@@ -24,6 +25,7 @@ export function BankAccountField({
   error,
 }: {
   idPrefix: string
+  label?: string
   accounts: readonly BankAccountChoice[]
   accountId: string
   onAccountIdChange: (value: string) => void
@@ -42,7 +44,7 @@ export function BankAccountField({
     return (
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
-          <Label htmlFor={`${idPrefix}-account-name`}>Bank Account</Label>
+          <Label htmlFor={`${idPrefix}-account-name`}>{label}</Label>
           <Input
             id={`${idPrefix}-account-name`}
             value={accountName}
@@ -79,7 +81,7 @@ export function BankAccountField({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={`${idPrefix}-account`}>Bank Account</Label>
+      <Label htmlFor={`${idPrefix}-account`}>{label}</Label>
       <Select
         items={items}
         value={accountId || null}

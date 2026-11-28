@@ -16,6 +16,7 @@ export const expenseSliceStyle = [
   { key: "operational", label: "Operational Expense", fill: "var(--chart-3)", swatch: "bg-chart-3" },
   { key: "marketing", label: "Marketing", fill: "var(--chart-10)", swatch: "bg-chart-10" },
   { key: "salary", label: "Employee Salary", fill: "var(--chart-9)", swatch: "bg-chart-9" },
+  { key: "finance", label: "Finance Cost", fill: "var(--chart-6)", swatch: "bg-chart-6" },
 ] as const
 
 const DONUT_COMPACT_MIN = 1_000_000

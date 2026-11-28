@@ -37,10 +37,11 @@ export default async function DashboardPage({
   const currentYear = Number(dhakaToday(new Date()).slice(0, 4))
   const scopeYear = parseDashboardYear(requested, currentYear)
   const showAssets = Boolean(access && allows(access, "assets", "view"))
+  const showLoans = Boolean(access && allows(access, "loans", "view"))
 
   return (
     <Suspense key={scopeYear ?? "all"} fallback={<DashboardSkeleton />}>
-      <DashboardMain scopeYear={scopeYear} showAssets={showAssets} />
+      <DashboardMain scopeYear={scopeYear} showAssets={showAssets} showLoans={showLoans} />
     </Suspense>
   )
 }

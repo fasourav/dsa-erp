@@ -13,6 +13,8 @@ const versionedTables = [
   "operational_expenses",
   "employees",
   "assets",
+  "loans",
+  "loan_entries",
 ] as const
 
 export type VersionedTable = (typeof versionedTables)[number]

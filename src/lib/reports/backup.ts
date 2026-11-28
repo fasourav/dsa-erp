@@ -55,6 +55,8 @@ const tables: BackupTable[] = [
   { name: "bank_reconciliations", sheet: "bank_reconciliations", order: ["id"] },
   { name: "bank_statement_lines", sheet: "bank_statement_lines", order: ["id"] },
   { name: "bank_match_tolerances", sheet: "bank_match_tolerances", order: ["days"] },
+  { name: "loans", sheet: "loans", order: ["id"] },
+  { name: "loan_entries", sheet: "loan_entries", order: ["id"] },
   { name: "budgets", sheet: "budgets", order: ["id"] },
   { name: "departments", sheet: "departments", order: ["id"] },
   { name: "assets", sheet: "assets", order: ["id"] },

@@ -24,6 +24,13 @@ import {
   type ExpenseColumnId,
 } from "@/lib/operational-expenses"
 import { getAllOperationalExpensesForExport } from "@/lib/operational-expenses-data"
+import {
+  defaultLoanSort,
+  loanTypeLabel,
+  sortableLoanColumns,
+  type LoanColumnId,
+} from "@/lib/loans"
+import { getAllLoansForExport } from "@/lib/loans-data"
 import { parseSortParams } from "@/lib/page-query"
 import { paymentStatusLabel } from "@/lib/payment-status"
 import { denyUnless, getAccess } from "@/lib/permissions"
@@ -179,6 +186,63 @@ export async function exportOperationalExpensesGrid(input: {
         row.voucherNo || "—",
         row.notes || "—",
         row.createdByName || "—",
+      ]),
+    },
+  }
+}
+
+export async function exportLoansGrid(input: {
+  q: string
+  sortKey: LoanColumnId
+  sortDir: SortDirection
+}): Promise<ListExportLoaderResult> {
+  const denied = await denyUnless("loans", "view")
+  if (denied) return { error: denied }
+
+  const access = await getAccess()
+  const showFinancials = Boolean(access?.isOwner || access?.showFinancials)
+
+  const sort = parseSortParams<LoanColumnId>(
+    { sort: input.sortKey, dir: input.sortDir },
+    sortableLoanColumns,
+    defaultLoanSort,
+  )
+
+  const { loans, error } = await getAllLoansForExport({
+    q: input.q,
+    sort,
+  })
+  if (error) return { error }
+
+  return {
+    grid: {
+      filename: "loans",
+      title: "Loans",
+      columns: [
+        { header: "Lender", kind: "text" },
+        { header: "Reference", kind: "text" },
+        { header: "Type", kind: "text" },
+        { header: "Start Date", kind: "text" },
+        { header: "Principal", kind: "money" },
+        { header: "Received", kind: "money" },
+        { header: "Principal Repaid", kind: "money" },
+        { header: "Interest Paid", kind: "money" },
+        { header: "Outstanding", kind: "money" },
+        { header: "Last Repayment", kind: "text" },
+        { header: "Status", kind: "text" },
+      ],
+      rows: loans.map((loan) => [
+        loan.lenderName,
+        loan.reference || "—",
+        loanTypeLabel(loan.loanType),
+        formatDayMonYear(loan.startDate),
+        showFinancials ? loan.principal : "Hidden",
+        showFinancials ? loan.disbursed : "Hidden",
+        showFinancials ? loan.principalRepaid : "Hidden",
+        showFinancials ? loan.interestPaid : "Hidden",
+        showFinancials ? loan.outstanding : "Hidden",
+        loan.lastRepaymentOn ? formatDayMonYear(loan.lastRepaymentOn) : "—",
+        loan.status === "closed" ? "Closed" : "Active",
       ]),
     },
   }

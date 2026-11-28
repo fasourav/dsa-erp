@@ -730,6 +730,7 @@ function snapshotFrom(value: unknown, fallbackYear: number): YearSnapshot {
     operational: toNumber(row.operational),
     marketing: toNumber(row.marketing),
     salary: toNumber(row.salary),
+    finance: toNumber(row.finance),
     projectExpense: toNumber(row.project_expense),
     collectionRate: toNumber(row.collection_rate),
     expenseRatio: toNumber(row.expense_ratio),

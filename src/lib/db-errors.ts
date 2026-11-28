@@ -123,6 +123,67 @@ const constraintMessages: Record<string, { message: string; field?: string }> = 
   vendor_payments_vendor_invoice_id_fkey: {
     message: "This invoice has payments and cannot be deleted.",
   },
+  loan_entries_loan_id_fkey: {
+    message: "Delete its disbursements and repayments first.",
+  },
+  loan_entries_bank_account_id_fkey: {
+    message: "Choose a bank account.",
+    field: "bankAccountId",
+  },
+  loans_lender_name_check: {
+    message: "Enter a lender name (up to 120 characters).",
+    field: "lenderName",
+  },
+  loans_loan_type_check: {
+    message: "Choose a loan type.",
+    field: "loanType",
+  },
+  loans_reference_check: {
+    message: "Keep the reference to 80 characters or fewer.",
+    field: "reference",
+  },
+  loans_principal_check: {
+    message: "Enter a principal greater than 0.",
+    field: "principal",
+  },
+  loans_interest_rate_check: {
+    message: "Enter an interest rate from 0 to 100%.",
+    field: "interestRate",
+  },
+  loans_term_months_check: {
+    message: "Enter a term from 1 to 600 months.",
+    field: "termMonths",
+  },
+  loans_status_check: {
+    message: "Choose a valid loan status.",
+  },
+  loans_notes_check: {
+    message: "Keep notes to 1,000 characters or fewer.",
+    field: "notes",
+  },
+  loan_entries_kind_check: {
+    message: "Choose a valid entry type.",
+  },
+  loan_entries_principal_amount_check: {
+    message: "Principal amount cannot be negative.",
+    field: "principalAmount",
+  },
+  loan_entries_interest_amount_check: {
+    message: "Interest amount cannot be negative.",
+    field: "interestAmount",
+  },
+  loan_entries_amount_check: {
+    message: "Enter an amount greater than 0.",
+    field: "amount",
+  },
+  loan_entries_notes_check: {
+    message: "Keep notes to 1,000 characters or fewer.",
+    field: "notes",
+  },
+  loan_entries_kind_shape: {
+    message: "Enter an amount greater than 0.",
+    field: "amount",
+  },
   departments_name_key: {
     message: "An item with this name already exists.",
     field: "name",
@@ -203,7 +264,7 @@ export function dbIssue(error: DbError | null | undefined): DbIssue | null {
   }
 
   const raised = raisedMessage(error)
-  if (raised) return { message: raised, field: null }
+  if (raised) return { message: raised, field: raisedFields[raised] ?? null }
 
   if (isUniqueViolation(error)) {
     return { message: "A record with these values already exists.", field: null }
@@ -260,6 +321,13 @@ function constraintName(error: DbError): string | null {
   const text = `${error.message ?? ""} ${error.details ?? ""}`
   const match = /constraint "([^"]+)"/.exec(text)
   return match?.[1] ?? null
+}
+
+const raisedFields: Record<string, string> = {
+  "This date can't be earlier than the loan's start date.": "entryDate",
+  "The start date can't be later than an existing disbursement or repayment.": "startDate",
+  "Start date can't be in the future.": "startDate",
+  "Entry date can't be in the future.": "entryDate",
 }
 
 function raisedMessage(error: DbError): string | null {
