@@ -9,11 +9,13 @@ import { isUuid } from "@/lib/ids"
 import { overdraftMessage } from "@/lib/insufficient-balance"
 import {
   ENTRY_BEFORE_START_MESSAGE,
+  firstUnfundedRepaymentDate,
   isIsoBefore,
   isLoanType,
   parseInterestRate,
   parseNonNegativeAmount,
   parseTermMonths,
+  REPAYMENT_BEFORE_FUNDS_MESSAGE,
   roundMoney,
   START_AFTER_ENTRY_MESSAGE,
 } from "@/lib/loans"
@@ -259,6 +261,7 @@ async function saveLoan(
       input.bankAccountId ?? "",
       input.newAccountName ?? "",
       input.newBankName ?? "",
+      { requireActive: true },
     )
     if (bank.fieldError) {
       return { error: null, fieldErrors: { bankAccountId: bank.fieldError } }
@@ -593,7 +596,7 @@ async function saveLoanDisbursement(
       .maybeSingle(),
     supabase
       .from("loan_entries")
-      .select("id, kind, principal_amount, bank_account_id")
+      .select("id, kind, entry_date, principal_amount, bank_account_id")
       .eq("loan_id", loanId),
   ])
 
@@ -622,6 +625,7 @@ async function saveLoanDisbursement(
   let existingRow: {
     id: string
     kind: string
+    entry_date: string
     principal_amount: number
     bank_account_id: string
   } | null = null
@@ -660,11 +664,32 @@ async function saveLoanDisbursement(
     }
   }
 
+  const nextEntries = [
+    ...(entriesRes.data ?? [])
+      .filter((row) => !id || row.id !== id)
+      .map((row) => ({
+        kind: row.kind,
+        entryDate: (row.entry_date ?? "").slice(0, 10),
+        principal: toNumber(row.principal_amount),
+      })),
+    { kind: "disbursement", entryDate, principal: amount },
+  ]
+  if (firstUnfundedRepaymentDate(nextEntries) !== null) {
+    return {
+      error: null,
+      fieldErrors: { entryDate: REPAYMENT_BEFORE_FUNDS_MESSAGE },
+    }
+  }
+
   const bank = await resolveBankAccountId(
     supabase,
     input.bankAccountId,
     input.newAccountName,
     input.newBankName,
+    {
+      requireActive:
+        !existingRow || existingRow.bank_account_id !== input.bankAccountId.trim(),
+    },
   )
   if (bank.fieldError) {
     return { error: null, fieldErrors: { bankAccountId: bank.fieldError } }
@@ -854,7 +879,7 @@ async function saveLoanRepayment(
       .maybeSingle(),
     supabase
       .from("loan_entries")
-      .select("id, kind, principal_amount, interest_amount, amount, bank_account_id")
+      .select("id, kind, entry_date, principal_amount, interest_amount, amount, bank_account_id")
       .eq("loan_id", loanId),
   ])
 
@@ -883,6 +908,7 @@ async function saveLoanRepayment(
   let existingRow: {
     id: string
     kind: string
+    entry_date: string
     principal_amount: number
     amount: number
     bank_account_id: string
@@ -914,11 +940,32 @@ async function saveLoanRepayment(
     }
   }
 
+  const nextEntries = [
+    ...(entriesRes.data ?? [])
+      .filter((row) => !id || row.id !== id)
+      .map((row) => ({
+        kind: row.kind,
+        entryDate: (row.entry_date ?? "").slice(0, 10),
+        principal: toNumber(row.principal_amount),
+      })),
+    { kind: "repayment", entryDate, principal: principalAmount },
+  ]
+  if (firstUnfundedRepaymentDate(nextEntries) !== null) {
+    return {
+      error: null,
+      fieldErrors: { entryDate: REPAYMENT_BEFORE_FUNDS_MESSAGE },
+    }
+  }
+
   const bank = await resolveBankAccountId(
     supabase,
     input.bankAccountId,
     input.newAccountName,
     input.newBankName,
+    {
+      requireActive:
+        !existingRow || existingRow.bank_account_id !== input.bankAccountId.trim(),
+    },
   )
   if (bank.fieldError) {
     return { error: null, fieldErrors: { bankAccountId: bank.fieldError } }
@@ -1038,6 +1085,24 @@ export async function deleteLoanEntry(id: string): Promise<LoanMutationResult> {
   }
 
   if (existing.data.kind === "disbursement") {
+    const siblingEntries = await supabase
+      .from("loan_entries")
+      .select("id, kind, entry_date, principal_amount")
+      .eq("loan_id", existing.data.loan_id)
+    if (siblingEntries.error) {
+      return { error: "Could not delete this loan entry." }
+    }
+    const remainingEntries = (siblingEntries.data ?? [])
+      .filter((row) => row.id !== id)
+      .map((row) => ({
+        kind: row.kind,
+        entryDate: (row.entry_date ?? "").slice(0, 10),
+        principal: toNumber(row.principal_amount),
+      }))
+    if (firstUnfundedRepaymentDate(remainingEntries) !== null) {
+      return { error: REPAYMENT_BEFORE_FUNDS_MESSAGE }
+    }
+
     const overdraft = await overdraftMessage(supabase, {
       accountId: existing.data.bank_account_id,
       needed: toNumber(existing.data.principal_amount),

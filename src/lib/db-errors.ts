@@ -326,13 +326,21 @@ function constraintName(error: DbError): string | null {
 const raisedFields: Record<string, string> = {
   "This date can't be earlier than the loan's start date.": "entryDate",
   "The start date can't be later than an existing disbursement or repayment.": "startDate",
+  "A repayment can't be dated before the loan money it repays was received.": "entryDate",
+  "Choose an active bank account.": "bankAccountId",
   "Start date can't be in the future.": "startDate",
   "Entry date can't be in the future.": "entryDate",
 }
 
+const trustedRaisedMessages = new Set<string>([
+  ...Object.keys(raisedFields),
+  "Loan could not be found.",
+])
+
 function raisedMessage(error: DbError): string | null {
   const message = error.message?.trim() ?? ""
   if (!message || message.length > 240) return null
+  if (trustedRaisedMessages.has(message)) return message
   if (
     /violates|duplicate key|syntax error|permission denied|stack|SQLSTATE|relation "|column "|deadlock|could not|schema cache/i.test(
       message,

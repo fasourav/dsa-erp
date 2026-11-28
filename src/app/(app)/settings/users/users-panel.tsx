@@ -682,7 +682,7 @@ function TemplateEditor({
           />
         </div>
         <p className="rounded-card bg-muted px-4 py-3 text-sm text-muted-foreground">
-          Settings And Users & Permissions Are Visible To Owners Only.
+          Settings And Users & Permissions Are Visible To Owners Only. Loans Also Needs Show Financial Figures.
         </p>
         {error ? (
           <p role="alert" className="text-sm text-destructive">

@@ -8,6 +8,7 @@ export async function resolveBankAccountId(
   bankAccountId: string,
   newAccountName: string,
   newBankName: string,
+  options: { requireActive?: boolean } = {},
 ): Promise<{
   id: string | null
   error: string | null
@@ -24,7 +25,7 @@ export async function resolveBankAccountId(
 
     const existing = await supabase
       .from("bank_accounts")
-      .select("id")
+      .select("id, is_active")
       .eq("id", id)
       .limit(1)
 
@@ -34,6 +35,10 @@ export async function resolveBankAccountId(
 
     if (!existing.data || existing.data.length === 0) {
       return { id: null, error: null, fieldError: "Choose a bank account." }
+    }
+
+    if (options.requireActive && !existing.data[0].is_active) {
+      return { id: null, error: null, fieldError: "Choose an active bank account." }
     }
 
     return { id, error: null, fieldError: null }

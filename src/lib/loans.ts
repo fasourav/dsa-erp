@@ -307,6 +307,52 @@ export const ENTRY_BEFORE_START_MESSAGE =
 export const START_AFTER_ENTRY_MESSAGE =
   "The start date can't be later than an existing disbursement or repayment."
 
+export const REPAYMENT_BEFORE_FUNDS_MESSAGE =
+  "A repayment can't be dated before the loan money it repays was received."
+
+export type DatedLoanPrincipal = {
+  kind: string
+  entryDate: string
+  principal: number
+}
+
+/**
+ * Returns the first entry date on which principal repaid up to and including
+ * that date exceeds principal received up to and including that date, or null.
+ * Same-day receipts and repayments count together. Mirrors the M4 DB guard.
+ */
+export function firstUnfundedRepaymentDate(
+  entries: readonly DatedLoanPrincipal[],
+): string | null {
+  const byDay = new Map<string, { received: number; repaid: number }>()
+  for (const entry of entries) {
+    if (entry.kind !== "disbursement" && entry.kind !== "repayment") continue
+    const day = entry.entryDate.slice(0, 10)
+    if (!isIsoDate(day)) continue
+    const cents = moneyCents(entry.principal)
+    const bucket = byDay.get(day) ?? { received: 0, repaid: 0 }
+    if (entry.kind === "disbursement") {
+      bucket.received += cents
+    } else {
+      bucket.repaid += cents
+    }
+    byDay.set(day, bucket)
+  }
+
+  const days = [...byDay.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  let receivedToDate = 0
+  let repaidToDate = 0
+  for (const day of days) {
+    const bucket = byDay.get(day)!
+    receivedToDate += bucket.received
+    repaidToDate += bucket.repaid
+    if (repaidToDate > receivedToDate) {
+      return day
+    }
+  }
+  return null
+}
+
 /** Pure ISO YYYY-MM-DD comparison (never converts through Date/timezones). */
 export function isIsoBefore(dateIso: string, referenceIso: string): boolean {
   if (!isIsoDate(dateIso) || !isIsoDate(referenceIso)) return false

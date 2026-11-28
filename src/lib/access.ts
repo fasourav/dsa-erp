@@ -93,6 +93,7 @@ export function allows(
 ): boolean {
   if (access.status === "deactivated") return false
   if (access.isOwner) return true
+  if (module === "loans" && !access.showFinancials) return false
   if (access.ownersOnly.includes(module)) return false
 
   const grant = access.grants[module]
