@@ -1,7 +1,7 @@
 "use client"
 
 import { usePathname, useRouter } from "next/navigation"
-import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition } from "react"
 
 import { DataList } from "@/components/data-list"
 import { ListExport } from "@/components/list-export"
@@ -26,7 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { compareText, formatDayMonYear } from "@/lib/format"
+import { compareText } from "@/lib/format"
 import {
   rangeLabel,
   toggleSort,
@@ -264,24 +264,34 @@ export function ActivityLog({
         pageCount={pageCount}
         onPageChange={(next) => navigate({ page: next })}
         pagingLabel="Activity pagination"
-        mobileItem={(row) => ({
-          title: (
-            <span className="line-clamp-2 whitespace-normal">
-              {row.what}
-            </span>
-          ),
-          subtitle: (
-            <span className="block truncate">
-              {[row.who, row.record].filter(Boolean).join(" · ")}
-              {" · "}
-              <RelativeTime iso={row.createdAt} absolute={row.when} />
-            </span>
-          ),
-        })}
+        mobileItem={(row) => {
+          const subtitle = [row.who, row.record].filter(Boolean).join(" · ")
+          return {
+            title: (
+              <span className="line-clamp-2 whitespace-normal">
+                {row.what}
+              </span>
+            ),
+            subtitle: subtitle ? (
+              <span className="block truncate">{subtitle}</span>
+            ) : undefined,
+            subtitleAccessory: (
+              <span className="whitespace-nowrap" title={row.when}>
+                {subtitle ? "· " : null}
+                <RelativeTime iso={row.createdAt} absolute={row.when} />
+              </span>
+            ),
+          }
+        }}
         renderCell={(row, columnId) => {
           switch (columnId) {
             case "when":
-              return <RelativeTime iso={row.createdAt} absolute={row.when} />
+              return (
+                <span className="flex min-w-0 flex-col" title={row.when}>
+                  <RelativeTime iso={row.createdAt} absolute={row.when} />
+                  <span className="text-label text-muted-foreground">{row.when}</span>
+                </span>
+              )
             case "who":
               return <span className="text-ui font-semibold">{row.who}</span>
             case "action":
@@ -383,40 +393,58 @@ function FilterSelect({
   )
 }
 
-function subscribeClock() {
-  return () => {}
-}
+const SECOND_MS = 1_000
+const MINUTE_MS = 60_000
+const HOUR_MS = 3_600_000
+const WEEK_MS = 7 * 24 * HOUR_MS
 
-const relativeCache = new Map<string, string>()
-
-function relativeSnapshot(iso: string, absolute: string) {
-  const cached = relativeCache.get(iso)
-  if (cached) return cached
-  const next = relativeLabel(iso, absolute)
-  relativeCache.set(iso, next)
-  return next
-}
-
-function relativeLabel(iso: string, absolute: string) {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return absolute
-  const minutes = Math.round((Date.now() - date.getTime()) / 60000)
-  if (minutes < 1) return "Just Now"
+function relativeLabel(iso: string, absolute: string, now: number) {
+  const timestamp = Date.parse(iso)
+  if (Number.isNaN(timestamp)) return absolute
+  const seconds = Math.max(0, Math.floor((now - timestamp) / SECOND_MS))
+  if (seconds < 1) return "Just Now"
+  if (seconds < 60) return seconds === 1 ? "1 Second Ago" : `${seconds} Seconds Ago`
+  const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return minutes === 1 ? "1 Minute Ago" : `${minutes} Minutes Ago`
-  const hours = Math.round(minutes / 60)
+  const hours = Math.floor(minutes / 60)
   if (hours < 24) return hours === 1 ? "1 Hour Ago" : `${hours} Hours Ago`
-  const days = Math.round(hours / 24)
+  const days = Math.floor(hours / 24)
   if (days === 1) return "Yesterday"
   if (days < 7) return `${days} Days Ago`
-  const day = iso.slice(0, 10)
-  return /^\d{4}-\d{2}-\d{2}/.test(day) ? formatDayMonYear(day) : absolute
+  return absolute
+}
+
+function nextTickDelay(timestamp: number, now: number): number | null {
+  const elapsed = now - timestamp
+  if (elapsed >= WEEK_MS) return null
+  if (elapsed < MINUTE_MS) return SECOND_MS
+  if (elapsed < HOUR_MS) return MINUTE_MS - (elapsed % MINUTE_MS) + 50
+  return MINUTE_MS
 }
 
 function RelativeTime({ iso, absolute }: { iso: string; absolute: string }) {
-  const label = useSyncExternalStore(
-    subscribeClock,
-    () => relativeSnapshot(iso, absolute),
-    () => absolute,
-  )
+  const [now, setNow] = useState<number | null>(null)
+
+  useEffect(() => {
+    const timestamp = Date.parse(iso)
+    if (Number.isNaN(timestamp)) return
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = () => {
+      const current = Date.now()
+      setNow(current)
+      const delay = nextTickDelay(timestamp, current)
+      if (delay !== null) {
+        timer = setTimeout(tick, delay)
+      }
+    }
+
+    timer = setTimeout(tick, 0)
+    return () => {
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, [iso])
+
+  const label = now === null ? absolute : relativeLabel(iso, absolute, now)
   return <span>{label}</span>
 }
