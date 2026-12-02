@@ -38,9 +38,9 @@ export type ExpenseColumnId =
   | "category"
   | "name"
   | "amount"
-  | "paymentMethod"
   | "project"
   | "department"
+  | "paymentMethod"
   | "bankingChannel"
   | "voucherNo"
   | "notes"
@@ -48,7 +48,7 @@ export type ExpenseColumnId =
 
 export type ExpenseOptionalColumnId = Exclude<
   ExpenseColumnId,
-  "expenseDate" | "category" | "name"
+  "expenseDate" | "category" | "name" | "amount" | "project" | "department"
 >
 
 export type ExpenseColumnVisibility = Record<ExpenseOptionalColumnId, boolean>
@@ -70,10 +70,10 @@ export const expenseColumns: readonly ListColumn<ExpenseColumnId>[] = [
   { id: "expenseDate", label: "Date", align: "left", locked: true },
   { id: "category", label: "Category", align: "left", locked: true, minWidth: 260 },
   { id: "name", label: "Expense Name", align: "left", locked: true, minWidth: 200 },
-  { id: "amount", label: "Amount", align: "right", locked: false },
+  { id: "amount", label: "Amount", align: "right", locked: true },
+  { id: "project", label: "Project / Office", align: "left", locked: true, sortable: false },
+  { id: "department", label: "Department", align: "left", locked: true, sortable: false },
   { id: "paymentMethod", label: "Payment Method", align: "left", locked: false },
-  { id: "project", label: "Project / Office", align: "left", locked: false, sortable: false },
-  { id: "department", label: "Department", align: "left", locked: false, sortable: false },
   { id: "bankingChannel", label: "Banking Channel", align: "left", locked: false, sortable: false },
   { id: "voucherNo", label: "Voucher No", align: "left", locked: false, sortable: false },
   { id: "notes", label: "Notes", align: "left", locked: false, sortable: false },
@@ -81,14 +81,11 @@ export const expenseColumns: readonly ListColumn<ExpenseColumnId>[] = [
 ]
 
 const defaultVisibility: ExpenseColumnVisibility = {
-  amount: true,
-  paymentMethod: true,
-  project: true,
-  department: true,
-  bankingChannel: true,
-  voucherNo: true,
-  notes: true,
-  recordedBy: true,
+  paymentMethod: false,
+  bankingChannel: false,
+  voucherNo: false,
+  notes: false,
+  recordedBy: false,
 }
 
 export function defaultExpenseColumns(): ExpenseColumnVisibility {
@@ -98,10 +95,7 @@ export function defaultExpenseColumns(): ExpenseColumnVisibility {
 export function sanitizeExpenseColumns(value: unknown): ExpenseColumnVisibility {
   return sanitizeColumnVisibility(
     [
-      "amount",
       "paymentMethod",
-      "project",
-      "department",
       "bankingChannel",
       "voucherNo",
       "notes",

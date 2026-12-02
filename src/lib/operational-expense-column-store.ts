@@ -6,7 +6,7 @@ import {
 } from "@/lib/operational-expenses"
 
 export const expenseColumnStore = createColumnStore<ExpenseColumnVisibility>(
-  "dsa-erp.operational-expenses.columns",
+  "dsa-erp.operational-expenses.columns.v2",
   defaultExpenseColumns(),
   sanitizeExpenseColumns,
 )

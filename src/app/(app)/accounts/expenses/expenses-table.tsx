@@ -10,7 +10,7 @@ import { useMemo, useState, useTransition, type ReactNode } from "react"
 import { exportOperationalExpensesGrid } from "@/app/(app)/accounts/export-actions"
 import { deleteOperationalExpense } from "@/app/(app)/accounts/expenses/actions"
 import { ExpenseFormDialog } from "@/app/(app)/accounts/expenses/expense-form-dialog"
-import { DataList } from "@/components/data-list"
+import { CustomizeColumns, DataList } from "@/components/data-list"
 import { ListExport } from "@/components/list-export"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
 import { Money } from "@/components/money"
@@ -51,6 +51,15 @@ import { useColumnVisibility } from "@/lib/use-column-visibility"
 import { useUrlSearch } from "@/lib/use-url-search"
 import type { OfficeCategoryGroup } from "@/lib/report-cost-group"
 import { cn } from "@/lib/utils"
+
+const locked = new Set<ExpenseColumnId>([
+  "expenseDate",
+  "category",
+  "name",
+  "amount",
+  "project",
+  "department",
+])
 
 export function ExpensesTable({
   expenses,
@@ -148,6 +157,14 @@ export function ExpensesTable({
     })
   }
 
+  function changeVisibility(id: ExpenseColumnId, checked: boolean) {
+    if (locked.has(id)) {
+      return
+    }
+
+    expenseColumnStore.write({ ...visibility, [id]: checked })
+  }
+
   return (
     <div className="flex flex-col gap-3.5">
       <PageHeader
@@ -163,6 +180,11 @@ export function ExpensesTable({
                   sortDir: sort.direction,
                 })
               }
+            />
+            <CustomizeColumns
+              columns={expenseColumns}
+              visibility={visibility}
+              onVisibilityChange={changeVisibility}
             />
             {canAdd ? (
               <Button type="button" onClick={() => openForm(null)}>
@@ -228,11 +250,12 @@ export function ExpensesTable({
         mobileItem={(expense) => ({
           title: expense.name || expense.category || "—",
           subtitle: [
-            expense.name ? expense.category : "",
-            expense.vendorName,
-            expense.projectName || "Office",
-            expense.bankAccountName,
             expense.expenseDate ? formatIsoDate(expense.expenseDate) : "",
+            expense.name ? expense.category : "",
+            expense.projectName || "Office",
+            expense.departmentName,
+            expense.vendorName,
+            expense.bankAccountName,
             expense.voucherNo,
           ]
             .filter(Boolean)
@@ -314,12 +337,13 @@ export function ExpensesTable({
             mobileItem={(expense) => ({
               title: expense.name || expense.category || "—",
               subtitle: [
-                "From Operational PO",
-                expense.name ? expense.category : "",
-                expense.vendorName,
-                expense.projectName || "Office",
-                expense.bankAccountName,
                 expense.expenseDate ? formatIsoDate(expense.expenseDate) : "",
+                expense.name ? expense.category : "",
+                expense.projectName || "Office",
+                expense.departmentName,
+                "From Operational PO",
+                expense.vendorName,
+                expense.bankAccountName,
                 expense.voucherNo,
               ]
                 .filter(Boolean)
