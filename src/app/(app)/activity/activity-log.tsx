@@ -286,7 +286,9 @@ export function ActivityLog({
         renderCell={(row, columnId) => {
           switch (columnId) {
             case "when":
-              return (
+              return isWeekOrOlder(row.createdAt) ? (
+                <span title={row.when}>{row.when}</span>
+              ) : (
                 <span className="flex min-w-0 flex-col" title={row.when}>
                   <RelativeTime iso={row.createdAt} absolute={row.when} />
                   <span className="text-label text-muted-foreground">{row.when}</span>
@@ -397,6 +399,11 @@ const SECOND_MS = 1_000
 const MINUTE_MS = 60_000
 const HOUR_MS = 3_600_000
 const WEEK_MS = 7 * 24 * HOUR_MS
+
+function isWeekOrOlder(iso: string) {
+  const timestamp = Date.parse(iso)
+  return Number.isNaN(timestamp) || Date.now() - timestamp >= WEEK_MS
+}
 
 function relativeLabel(iso: string, absolute: string, now: number) {
   const timestamp = Date.parse(iso)

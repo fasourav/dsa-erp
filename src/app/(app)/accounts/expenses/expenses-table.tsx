@@ -25,7 +25,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { BankAccountChoice } from "@/lib/bank-account"
-import { createColumnStore } from "@/lib/column-visibility-store"
 import { formatIsoDate } from "@/lib/format"
 import { formatRecordedAt } from "@/lib/recorded-at"
 import {
@@ -33,14 +32,12 @@ import {
   toggleSort,
   type SortState,
 } from "@/lib/list-paging"
+import { expenseColumnStore } from "@/lib/operational-expense-column-store"
 import {
-  defaultExpenseColumns,
   defaultExpenseSort,
   expenseColumns,
-  sanitizeExpenseColumns,
   sortExpenses,
   type ExpenseColumnId,
-  type ExpenseColumnVisibility,
   type NamedOption,
   type OperationalExpenseRow,
 } from "@/lib/operational-expenses"
@@ -63,12 +60,6 @@ const locked = new Set<ExpenseColumnId>([
   "project",
   "department",
 ])
-
-const expenseColumnStore = createColumnStore<ExpenseColumnVisibility>(
-  "dsa-erp.operational-expenses.columns.v2",
-  defaultExpenseColumns(),
-  sanitizeExpenseColumns,
-)
 
 export function ExpensesTable({
   expenses,
