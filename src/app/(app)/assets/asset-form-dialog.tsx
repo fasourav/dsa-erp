@@ -12,6 +12,7 @@ import {
 import { MoneyInput } from "@/components/money-input"
 import { RecordAttachments } from "@/components/record-attachments"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogBody,
@@ -21,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -55,8 +56,11 @@ export function AssetFormDialog({
   const [unitCost, setUnitCost] = useState(
     asset ? String(asset.unitCost) : "",
   )
+  const [noDepreciation, setNoDepreciation] = useState(
+    asset ? asset.lifespanYears === 0 : false,
+  )
   const [lifespanYears, setLifespanYears] = useState(
-    asset ? String(asset.lifespanYears) : "",
+    asset && asset.lifespanYears > 0 ? String(asset.lifespanYears) : "",
   )
   const [notes, setNotes] = useState(asset?.notes ?? "")
 
@@ -99,6 +103,7 @@ export function AssetFormDialog({
       quantity,
       unitCost,
       lifespanYears,
+      noDepreciation,
       notes: notes.trim(),
     }
 
@@ -221,7 +226,10 @@ export function AssetFormDialog({
               />
               {fieldErrors.unitCost ? <FieldError>{fieldErrors.unitCost}</FieldError> : null}
             </Field>
-            <Field span="half" data-invalid={Boolean(fieldErrors.lifespanYears) || undefined}>
+            <Field
+              span="half"
+              data-invalid={(!noDepreciation && Boolean(fieldErrors.lifespanYears)) || undefined}
+            >
               <FieldLabel htmlFor="asset-lifespan">Lifespan (Years)</FieldLabel>
               <Input
                 id="asset-lifespan"
@@ -231,13 +239,43 @@ export function AssetFormDialog({
                 enterKeyHint="next"
                 autoComplete="off"
                 value={lifespanYears}
-                disabled={pending}
-                aria-invalid={Boolean(fieldErrors.lifespanYears)}
+                disabled={pending || noDepreciation}
+                aria-invalid={!noDepreciation && Boolean(fieldErrors.lifespanYears)}
                 onChange={(event) => setLifespanYears(event.target.value)}
               />
-              {fieldErrors.lifespanYears ? (
+              {noDepreciation ? (
+                <FieldDescription>Value stays the same.</FieldDescription>
+              ) : fieldErrors.lifespanYears ? (
                 <FieldError>{fieldErrors.lifespanYears}</FieldError>
               ) : null}
+            </Field>
+            <Field span="half" className="md:justify-start">
+              <span
+                aria-hidden="true"
+                className="hidden text-label font-semibold select-none md:invisible md:block"
+              >
+                Depreciation
+              </span>
+              <label
+                htmlFor="asset-no-depreciation"
+                className="flex min-h-11 cursor-pointer items-center gap-2.5 text-base select-none md:min-h-10.5 md:text-sm"
+              >
+                <Checkbox
+                  id="asset-no-depreciation"
+                  checked={noDepreciation}
+                  disabled={pending}
+                  onCheckedChange={(checked) => {
+                    const next = Boolean(checked)
+                    setNoDepreciation(next)
+                    if (next) {
+                      setFieldErrors((prev) =>
+                        prev.lifespanYears ? { ...prev, lifespanYears: undefined } : prev,
+                      )
+                    }
+                  }}
+                />
+                No depreciation
+              </label>
             </Field>
             <Field>
               <FieldLabel htmlFor="asset-notes">Notes</FieldLabel>

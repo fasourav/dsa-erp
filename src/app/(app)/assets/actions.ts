@@ -20,6 +20,7 @@ export type AssetInput = {
   quantity: string
   unitCost: string
   lifespanYears: string
+  noDepreciation?: boolean
   notes: string
 }
 
@@ -92,7 +93,8 @@ async function saveAsset(
   const quantityCheck = assetQuantitySchema.safeParse({ quantity: input.quantity })
   const quantity = quantityCheck.success ? Number(input.quantity.trim()) : Number.NaN
   const unitCost = parseProjectValue(input.unitCost)
-  const lifespanYears = parseInt(input.lifespanYears.trim(), 10)
+  const noDepreciation = input.noDepreciation === true
+  const lifespanYears = noDepreciation ? 0 : parseInt(input.lifespanYears.trim(), 10)
   const fieldErrors: AssetFieldErrors = {}
 
   if (!name) fieldErrors.name = "Enter an asset name."
@@ -108,7 +110,7 @@ async function saveAsset(
   }
   if (unitCost === null || unitCost < 0)
     fieldErrors.unitCost = "Enter a unit cost."
-  if (!Number.isFinite(lifespanYears) || lifespanYears < 1)
+  if (!noDepreciation && (!Number.isFinite(lifespanYears) || lifespanYears < 1))
     fieldErrors.lifespanYears = "Enter a lifespan of at least 1 year."
 
   if (Object.keys(fieldErrors).length > 0) {

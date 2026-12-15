@@ -35,7 +35,12 @@ import {
   LegendDot,
   Ring,
 } from "@/app/(app)/dashboard/dashboard-chart-primitives"
-import { useAccess } from "@/components/access-provider"
+import {
+  DashboardMoney,
+  formatDashboardExact,
+  isCompactDashboardMoney,
+} from "@/app/(app)/dashboard/dashboard-money"
+import { useAccess, useSeesMoney } from "@/components/access-provider"
 import { ColumnHint } from "@/components/data-list"
 import { Money } from "@/components/money"
 import { PageHeader } from "@/components/page-header"
@@ -132,6 +137,7 @@ function DashboardSections({
   loansSummary: { outstanding: number; activeCount: number } | null
 }) {
   const access = useAccess()
+  const seesMoney = useSeesMoney()
   const showFinancials = access.showFinancials
   const router = useRouter()
   if (!showFinancials) {
@@ -420,9 +426,18 @@ function DashboardSections({
             icon={Wallet}
             color="bg-chart-7"
             label="Project Lead Value"
-            value={<Money value={model.performance.leadValue} />}
-            title={formatExactBdt(model.performance.leadValue)}
-            hint="In Pipeline"
+            value={
+              <DashboardMoney
+                value={model.performance.leadValue}
+                className={seesMoney && model.performance.leadValue < 0 ? "text-destructive" : undefined}
+              />
+            }
+            title={seesMoney ? formatExactBdt(model.performance.leadValue) : undefined}
+            hint={
+              seesMoney && isCompactDashboardMoney(model.performance.leadValue)
+                ? formatDashboardExact(model.performance.leadValue)
+                : "In Pipeline"
+            }
             href={leadsHref}
           />
           <MetricTile
@@ -495,15 +510,24 @@ function DashboardSections({
                 model.performance.assetValue == null ? (
                   <span className="text-muted-foreground">—</span>
                 ) : (
-                  <Money value={model.performance.assetValue} />
+                  <DashboardMoney
+                    value={model.performance.assetValue}
+                    className={seesMoney && model.performance.assetValue < 0 ? "text-destructive" : undefined}
+                  />
                 )
               }
               title={
-                model.performance.assetValue == null
+                model.performance.assetValue == null || !seesMoney
                   ? undefined
                   : formatExactBdt(model.performance.assetValue)
               }
-              hint={model.performance.assetValue == null ? "Unavailable" : "Current Value"}
+              hint={
+                model.performance.assetValue == null
+                  ? "Unavailable"
+                  : seesMoney && isCompactDashboardMoney(model.performance.assetValue)
+                    ? formatDashboardExact(model.performance.assetValue)
+                    : "Current Value"
+              }
               className="col-span-2 lg:col-span-1"
               href={assetsHref}
             />
@@ -823,6 +847,10 @@ function KpiCard({
   sparkColor: string
   href?: string
 }) {
+  const seesMoney = useSeesMoney()
+  const exact = seesMoney && isCompactDashboardMoney(value) ? formatDashboardExact(value) : null
+  const subline = exact && detail ? `${exact} · ${detail}` : (exact ?? detail)
+
   return (
     <Card className="relative min-w-0 gap-0 px-4 pt-4 pb-2.5 md:px-5.5 md:pt-5 md:pb-1.5">
       {href ? (
@@ -845,10 +873,16 @@ function KpiCard({
         {delta != null ? <DeltaBadge value={delta} lowerIsBetter={lowerIsBetter} /> : null}
       </div>
       <p className={cn("mt-1.5 min-w-0 truncate text-kpi md:mt-2.5", value < 0 && "text-destructive")}>
-        <Money value={value} size="kpi" />
+        <DashboardMoney value={value} size="kpi" />
       </p>
-      <p className={cn("text-caption text-muted-foreground md:mt-px md:h-4.5", !detail && "hidden md:block")}>
-        {detail}
+      <p
+        title={subline}
+        className={cn(
+          "min-w-0 truncate text-caption text-muted-foreground tabular-nums md:mt-px md:h-4.5",
+          !subline && "hidden md:block",
+        )}
+      >
+        {subline}
       </p>
       <div className="mt-1.5 md:mt-2">
         <Sparkline data={spark} color={sparkColor} />
@@ -876,6 +910,32 @@ function CompactMetric({
   href?: string
   className?: string
 }) {
+  const seesMoney = useSeesMoney()
+  const exact = seesMoney && isCompactDashboardMoney(value) ? formatDashboardExact(value) : null
+  const subline = exact && detail ? `${exact} · ${detail}` : (exact ?? detail)
+
+  const valueNode = (
+    <p
+      className={cn(
+        "min-w-0 truncate text-[1.03125rem] leading-tight font-bold tracking-[-0.02em] md:mt-1.5 md:text-[1.1875rem] md:tracking-[-0.022em]",
+        !wide && "mt-1.25",
+        tone === "negative" || value < 0 ? "text-destructive" : "text-foreground",
+      )}
+    >
+      <DashboardMoney value={value} />
+    </p>
+  )
+
+  const sublineNode = subline ? (
+    <p title={subline} className="mt-0.5 truncate text-micro text-muted-foreground tabular-nums md:text-xs">
+      {subline}
+    </p>
+  ) : wide ? null : (
+    <p aria-hidden="true" className="mt-0.5 hidden text-xs md:block">
+      &nbsp;
+    </p>
+  )
+
   return (
     <div
       className={cn(
@@ -911,21 +971,16 @@ function CompactMetric({
         ) : null}
         <p className="min-w-0 truncate">{label}</p>
       </div>
-      <p
-        className={cn(
-          "min-w-0 truncate text-[1.03125rem] leading-tight font-bold tracking-[-0.02em] md:mt-1.5 md:text-[1.1875rem] md:tracking-[-0.022em]",
-          !wide && "mt-1.25",
-          tone === "negative" || value < 0 ? "text-destructive" : "text-foreground",
-        )}
-      >
-        <Money value={value} />
-      </p>
-      {detail ? (
-        <p className="mt-0.5 truncate text-micro text-muted-foreground md:text-xs">{detail}</p>
-      ) : wide ? null : (
-        <p aria-hidden="true" className="mt-0.5 hidden text-xs md:block">
-          &nbsp;
-        </p>
+      {wide ? (
+        <div className="min-w-0 text-right md:text-left">
+          {valueNode}
+          {sublineNode}
+        </div>
+      ) : (
+        <>
+          {valueNode}
+          {sublineNode}
+        </>
       )}
     </div>
   )
@@ -1073,7 +1128,7 @@ function MetricTile({
         >
           {value}
         </p>
-        {hint ? <p className="mt-px truncate text-micro text-subtle-foreground md:text-xs">{hint}</p> : null}
+        {hint ? <p className="mt-px truncate text-micro text-subtle-foreground tabular-nums md:text-xs">{hint}</p> : null}
         {bar != null ? (
           <div className="mt-2 h-1.25 overflow-hidden rounded-full bg-fill md:mt-2.25 md:h-1.5 md:bg-fill-strong">
             <div
